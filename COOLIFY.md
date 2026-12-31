@@ -10,7 +10,33 @@ Save the previous image, client builds and protected runtime settings before sta
 
 For each of `PRIVATE_PROXY`, `STUN`, `TURN` and `TURN_SECRET`, copy the value from `REACH_` to `MUISLINK_` with the same suffix. Only an absent new variable falls back. An empty new value overrides the old one, so an empty proxy flag disables the exception and an empty secret prevents startup if TURN is configured. Verify health, pairing and any configured ICE services again before removing legacy variables. If any check fails, restore the previous settings and image together with the older clients. The old server rejects the new origin.
 
-## Application settings
+## Docker Compose deployment (recommended)
+
+Use the [docker-compose.yml](docker-compose.yml) at the repository root. It builds the backend from the existing Dockerfile, inherits its health check and non-root user, limits log growth and runs with a read-only filesystem. No host ports or persistent volumes are required.
+
+1. Create a Coolify application from `https://github.com/muisdevop/muislink` using branch `main` or a revision containing the Compose file.
+2. Select the Docker Compose build pack. Set the base directory to `/` and the Compose file location to `/docker-compose.yml`.
+3. Assign an HTTPS domain such as `https://support.example.org:8787` to the `muislink` service in Coolify. The port identifies the internal HTTP upstream. Clients use standard HTTPS/WSS port 443. Leave host port mappings empty.
+4. Restrict access to the trusted proxy and configure a VPN or IP allowlist. Set `MUISLINK_PRIVATE_PROXY=1` in Coolify's environment settings after network isolation is in place. The default value `0` makes the backend refuse the cleartext wildcard listener.
+5. Optionally configure the three ICE settings below. Use the `MUISLINK_` names because Compose explicitly supplies these variables. Keep the TURN secret in protected runtime settings.
+6. Deploy one replica and wait for healthy status. Verify `https://support.example.org/healthz` and configure both clients with `wss://support.example.org`.
+
+The Compose file runs the signaling and encrypted WebSocket relay backend. An external coturn service remains optional. Configure WebSocket forwarding and timeouts as described below.
+
+### Local Compose smoke test
+
+On a trusted Docker network, run the following in PowerShell from the repository root. The test leaves the container port unpublished and checks health from inside the container.
+
+```powershell
+$env:MUISLINK_PRIVATE_PROXY = '1'
+docker compose config --quiet
+docker compose up --build -d --wait
+docker compose exec -T muislink wget -qO- http://127.0.0.1:8787/healthz
+docker compose down
+Remove-Item Env:MUISLINK_PRIVATE_PROXY
+```
+
+## Alternative Dockerfile deployment
 
 1. Point a DNS name such as `support.example.org` at the Coolify proxy. Create an application from the repository and choose the branch or release revision to deploy.
 2. Select the Dockerfile build pack, repository root `/` as base directory and `/Dockerfile` as the Dockerfile. Keep the image entrypoint and command. Use one replica with no persistent volume. Rooms exist only in one process.

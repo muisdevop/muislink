@@ -6,7 +6,7 @@
 
 Lightweight, attended remote desktop for Windows and Android. Share a Windows desktop, approve a connection and control it from another PC or Android phone. MUISLink uses WebRTC with encrypted WebSocket relay fallback.
 
-**[Download v0.1.1](https://github.com/muisdevop/muislink/releases/tag/v0.1.1)** · [Deploy on Coolify](COOLIFY.md) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+**[Download v0.1.1](https://github.com/muisdevop/muislink/releases/tag/v0.1.1)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
 
 ## Downloads
 
