@@ -30,6 +30,12 @@ const read = name => require('node:fs').readFileSync(require('node:path').join(_
     await page.evaluate(()=>{touch('down');touch('cancel');});
     await page.waitForTimeout(600);
     assert.deepEqual(await run(()=>{}),[]);
+    assert.deepEqual(await run(()=>{
+      $('direct').click();$('drag').click();$('toolsToggle').click();
+      if (!$('pointerBar').hidden || $('drag').getAttribute('aria-pressed')!=='false') throw Error('collapse retained drag');
+      MUISLinkPointer.start();
+      if ($('pointerBar').hidden || $('modeLabel').textContent!=='Trackpad') throw Error('stale session mode');
+    }),[]);
     const fine=await run(()=>{
       $('speed').value='0.25';touch('down');
       for(let i=1;i<=40;i++)touch('move',i/8);

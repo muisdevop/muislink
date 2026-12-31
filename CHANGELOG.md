@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1 development prerelease
+
+- Improved relay frame scheduling under uneven capture times and added on-demand WebRTC frame delivery with a timed fallback.
+- Added a collapsible toolbar, visible mouse mode, keyboard panning and drag cancellation on layout changes.
+- Compatible peers can report deliberate stops separately from connection loss. Offline startup, expiry and timeout messages explain how to retry with fresh approval.
+- Added an offline comparison fixture and extended encrypted relay tests. No competitive lead has been measured.
+
 ## v0.3.0 development prerelease
 
 See [verification results](VERIFICATION.md) for local, synthetic and emulator test coverage. Physical-device testing remains outstanding.

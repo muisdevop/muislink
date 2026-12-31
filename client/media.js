@@ -7,7 +7,8 @@ class MediaRoute {
     this.canvas=document.getElementById(this.host?'source':'still');
     if(this.host)this.canvas.width=this.canvas.height=1;
     this.ctx=this.canvas.getContext('2d',{alpha:false});this.video=document.getElementById('video');
-    this.lastFrame=-Infinity;this.relayMs=50;this.pending=null;
+    this.lastFrame=-Infinity;this.relayClock=-Infinity;this.relayMs=50;this.pending=null;
+    this.stream=null;this.track=null;this.manualPush=false;
     this.preset='balanced';this.floorMs=50;this.routeGeneration=0;
     this.lastPaint=null;this.skipped=false;
     this.busy=false;this.nextTry=0;this.serial=0;this.epoch=0;
@@ -17,7 +18,7 @@ class MediaRoute {
     if(this.dead||this.rtcLive===on)return;
     this.rtcLive=on;this.owner.route(on?'WebRTC':'Relay');
     if(!this.host){this.routeGeneration++;this.pending=null;this.skipped=false;}
-    else if(!on){this.lastFrame=-Infinity;this.relayMs=this.floorMs;}
+    else if(!on){this.lastFrame=-Infinity;this.relayClock=-Infinity;this.relayMs=this.floorMs;}
     if(!this.host){this.video.hidden=!on;this.canvas.hidden=on;this.owner.send(1,{op:'route',on});}
   }
   monitor(){
@@ -41,7 +42,8 @@ class MediaRoute {
       const previous=this.floorMs;
       this.floorMs=name==='speed'?34:name==='detail'?80:50;
       this.relayMs=this.relayMs===previous?this.floorMs:Math.max(this.floorMs,this.relayMs);
-      if(this.stream)this.stream.getVideoTracks()[0].contentHint=name==='speed'?'motion':'detail';
+      const track=this.track||this.stream?.getVideoTracks()[0];
+      if(track)track.contentHint=name==='speed'?'motion':'detail';
     }
     return true;
   }
@@ -52,8 +54,11 @@ class MediaRoute {
     if(this.owner.queued>=2||this.owner.ws.bufferedAmount>=Math.min(256000,Math.max(32768,data.byteLength))){
       this.relayMs=Math.min(400,Math.ceil(this.relayMs*1.5));return;
     }
-    if(now-this.lastFrame<this.relayMs-2)return;
-    this.owner.send(2,data);this.lastFrame=now;
+    // Virtual-clock (GCRA) pacer: absorb capture-duration jitter without exceeding
+    // target cadence or accumulating burst credits across idle periods.
+    const due=this.relayClock+this.relayMs,tolerance=Math.min(25,Math.floor(this.floorMs*0.5));
+    if(now<due-tolerance)return;
+    this.owner.send(2,data);this.lastFrame=now;this.relayClock=Math.max(now,due);
     // Recover proportionally only after a successful admission to the send queue.
     this.relayMs=Math.max(this.floorMs,Math.floor(this.relayMs*0.75));
   }
@@ -77,12 +82,13 @@ class MediaRoute {
           // Never repaint a previous relay interval. Skip at most one consecutive
           // superseded bitmap so continuous arrivals cannot starve presentation.
           if(generation!==this.routeGeneration){data=this.pending;continue;}
-          if(!this.host&&this.pending&&!this.skipped&&(this.lastPaint===null||performance.now()-this.lastPaint<100)){
+          if(this.pending&&!this.skipped&&(this.lastPaint===null||performance.now()-this.lastPaint<100)){
             this.skipped=true;data=this.pending;continue;
           }
           this.skipped=false;this.lastPaint=performance.now();
           if(this.canvas.width!==image.width||this.canvas.height!==image.height){this.canvas.width=image.width;this.canvas.height=image.height;}
           this.ctx.drawImage(image,0,0);
+          if(this.host&&this.manualPush&&this.track)this.track.requestFrame();
           if(!this.host)document.getElementById('loading').hidden=true;
         }finally{image.close();}
         data=this.pending;
@@ -93,6 +99,7 @@ class MediaRoute {
     this.serial++;this.setRoute(false);
     if(this.pc){this.pc.onconnectionstatechange=this.pc.ontrack=this.pc.onicecandidate=null;this.pc.close();this.pc=null;}
     if(this.stream){this.stream.getTracks().forEach(t=>t.stop());this.stream=null;}
+    this.track=null;this.manualPush=false;
     if(!this.host){this.video.srcObject=null;this.video.hidden=true;this.canvas.hidden=false;}
   }
   create(epoch){
@@ -104,10 +111,26 @@ class MediaRoute {
     pc.onconnectionstatechange=()=>{if(this.pc!==pc)return;if(['failed','disconnected','closed'].includes(pc.connectionState)){this.setRoute(false);if(this.host)this.nextTry=Math.min(this.nextTry,Date.now()+1800);}};
     // Video only. Without a data channel, legacy viewers also use kind 3.
     if(this.host){
-      this.stream=this.canvas.captureStream(30);const track=this.stream.getVideoTracks()[0];track.contentHint=this.preset==='speed'?'motion':'detail';pc.addTrack(track,this.stream);
+      let stream=this.canvas.captureStream(0),track=stream.getVideoTracks()[0];
+      this.manualPush=typeof track?.requestFrame==='function';
+      if(!this.manualPush){
+        stream.getTracks().forEach(t=>t.stop());
+        stream=this.canvas.captureStream(30);
+        track=stream.getVideoTracks()[0];
+      }
+      this.stream=stream;this.track=track||null;
+      if(track){
+        track.contentHint=this.preset==='speed'?'motion':'detail';
+        if(this.manualPush)track.requestFrame();
+        pc.addTrack(track,stream);
+      }
     }else{
       pc.ontrack=e=>{
         if(this.pc!==pc||e.track.kind!=='video')return;
+        if(e.receiver){
+          try{if('jitterBufferTarget' in e.receiver)e.receiver.jitterBufferTarget=0;}catch{}
+          try{if('playoutDelayHint' in e.receiver)e.receiver.playoutDelayHint=0;}catch{}
+        }
         const video=this.video;video.srcObject=new MediaStream([e.track]);video.play().catch(()=>{});
         let last=0;
         const presented=()=>{

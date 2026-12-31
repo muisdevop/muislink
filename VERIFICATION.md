@@ -1,4 +1,16 @@
-# MUISLink v0.3.0 development build
+# MUISLink v0.3.1 development build
+
+The Windows x64 client is 423,936 bytes. The Android viewer is 62,038 bytes with version code 6 and verified development v2/v3 signatures. Windows executables remain unsigned.
+
+- In the synthetic 640 × 360 jittered Balanced relay fixture, the mean of three 25-trial p95 values fell from 137.4 ms to 91.4 ms. This measures browser input to detection of a changed frame. It excludes physical input and display scanout. Run `node tests/interactive-latency.cjs --baseline --filter="Relay balanced (jittered)"` and repeat without `--baseline` to compare the v0.3.0 media module with the current one.
+- The final physical Android API 30 test viewer sustained 125.311 seconds with 154 sampled motion changes over an encrypted ADB-tunneled relay. The Windows test host generated synthetic frames and intercepted input. View-only rejection, toolbar collapse, Direct tap, Trackpad drag, Enter, viewer and host stop, screen-awake release and complete cleanup passed. A preliminary run left a temporary Windows profile, which was removed before the successful rerun. The test and distribution builds contained identical bundled client HTML. This does not measure public-network performance or physical finger-to-display latency.
+- Windows native synthetic WebRTC, relay fallback and recovery passed. A separate synthetic 640 × 360 browser session sampled 28 FPS over WebRTC and 17 received FPS over relay. These are single-run observations. The backend executable is 8,534,528 bytes. Production backend source is unchanged from v0.3.0.
+- The local encrypted relay test delivered 2,258 of 2,258 frames over 600.168 seconds. The forwarding pause preserved TCP connections. See [network test details](https://github.com/muisdevop/muislink/blob/v0.3.1/NETWORK_RESILIENCE.md).
+- Four browser viewport fixtures passed toolbar and gesture checks. All eleven integrated feature checks passed, including simulated AppCDN updates. Peer-stop and failure feedback was tested with a simulated server and older clients.
+
+No matched competitor scores, physical click-to-display timings or public-network reliability results were obtained. The [offline fixture](https://github.com/muisdevop/muislink/tree/v0.3.1/benchmarks) supports future matched trials.
+
+# Historical MUISLink v0.3.0 development build
 
 Verified on 31 December 2026 using Windows x64, Edge, WebView2 and a disposable Android API 37 emulator.
 

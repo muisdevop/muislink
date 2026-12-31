@@ -15,13 +15,13 @@ const html = `<meta http-equiv="Content-Security-Policy" content="default-src 'n
       if (platform === 'windows') await p.addInitScript(() => { window.chrome ??= {}; window.chrome.webview = {}; });
       const calls = [], errors = [];
       p.on('pageerror', e => errors.push(e.message));
-      let code = 204, versionName = '0.3.1';
+      let code = 204, versionName = '0.3.2';
       await p.route('**/*', async route => {
         const r = route.request();
         if (r.url() === home) return route.fulfill({contentType:'text/html',body:html});
         if (r.url() !== endpoint || r.method() !== 'POST') { errors.push('unexpected request'); return route.abort(); }
         calls.push(JSON.parse(r.postData()));
-        return route.fulfill({status:code,headers:{'Access-Control-Allow-Origin':home.slice(0,-1),'Access-Control-Expose-Headers':'Retry-After','Retry-After':'30'},contentType:'application/json',body:code===200?JSON.stringify({versionName,versionCode:6,sizeBytes:10,mandatory:true,downloadUrl:'https://private.invalid'}):''});
+        return route.fulfill({status:code,headers:{'Access-Control-Allow-Origin':home.slice(0,-1),'Access-Control-Expose-Headers':'Retry-After','Retry-After':'30'},contentType:'application/json',body:code===200?JSON.stringify({versionName,versionCode:7,sizeBytes:10,mandatory:true,downloadUrl:'https://private.invalid'}):''});
       });
       await p.goto(home);
       const button = p.getByRole('button',{name:'Check for updates'});
@@ -36,7 +36,7 @@ const html = `<meta http-equiv="Content-Security-Policy" content="default-src 'n
       }
       assert.equal(calls.length,6);
       assert.match(calls[0].deviceId,/^[a-f0-9]{32}$/);
-      for (const call of calls) assert.deepEqual(call,{platform,versionCode:5,deviceId:calls[0].deviceId});
+      for (const call of calls) assert.deepEqual(call,{platform,versionCode:6,deviceId:calls[0].deviceId});
       await p.evaluate(() => {window.muislinkActive=true; document.querySelector('#updates button').click();});
       assert.equal(await button.isEnabled(),true);
       assert.equal(calls.length,6);

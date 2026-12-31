@@ -21,7 +21,7 @@ def package():
     checks=''.join(sha((DIST/n).read_bytes())+'  '+n+'\n' for n in files)
     (DIST/'SHA256SUMS.txt').write_text(checks,encoding='ascii',newline='\n')
     files.append('SHA256SUMS.txt')
-    bundle=DIST/'MUISLink-0.3.0-windows-android.zip'
+    bundle=DIST/'MUISLink-0.3.1-windows-android.zip'
     with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for name in files:z.write(DIST/name,name)
     with zipfile.ZipFile(bundle) as z:

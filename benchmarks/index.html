@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Remote display lab</title>
+<link rel="stylesheet" href="lab.css">
+<script defer src="lab.js"></script>
+</head><body><main>
+<header>OFFLINE &nbsp; / &nbsp; PROTOCOL 1.0</header>
+<h1>Remote display lab</h1>
+<div class="bar"><select id="mode" aria-label="Exercise">
+<option>Response</option><option>Motion</option><option>Accuracy</option><option>Click</option><option>Double-click</option><option>Right-click</option><option>Drag/release</option><option>Scroll</option><option>Pinch</option><option>Unicode</option><option>Navigation</option><option>Ctrl+A</option><option>View-only touch</option><option>View-only keyboard</option><option>View-only drag</option>
+</select><button id="start">Start</button><button id="reset">Reset</button><button id="save">Export JSON</button></div>
+<p id="hint"></p>
+<section id="stage" tabindex="0" aria-label="Exercise area">
+<div id="patch">Ready</div><div id="track" hidden></div><div id="grid" hidden></div>
+<input id="field" hidden aria-label="Keyboard exercise" autocomplete="off" spellcheck="false" maxlength="64">
+</section>
+<p id="status" role="status"></p>
+<div class="bar" id="grade" hidden><button id="pass">Pass</button><button id="fail">Failed</button><button id="missing">Missing</button><button id="pending">Await review</button></div>
+<p id="summary"></p><small>Browser observations only. Verify physical timing on camera. Export before leaving this page.</small>
+</main></body></html>

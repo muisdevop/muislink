@@ -46,6 +46,12 @@
     $('direct').setAttribute('aria-label',direct ? 'Direct touch, switch to Trackpad' : 'Trackpad, switch to Direct touch');
     $('speed').setAttribute('aria-valuetext',`${$('speed').value} times`);
     $('speed').disabled = direct;
+    const mode = pan ? 'Pan' : armed ? 'Drag' : !session?.control ? 'Tools' : direct ? 'Direct' : 'Trackpad';
+    if ($('modeLabel').textContent !== mode) {
+      $('modeLabel').textContent = mode;
+      $('toolsToggle').setAttribute('aria-label',`${mode} · Desktop controls`);
+    }
+    for (const id of ['left','right','double','drag']) $(id).disabled = pan;
     draw(g);
   }
   function position(p, g, clip = false) {
@@ -58,7 +64,7 @@
   // Start the next relative action at the nearest visible point, without
   // moving the remote mouse during the local zoom or pan itself.
   function visibleTarget(g) {
-    if (direct || zoom === 1) return;
+    if (zoom === 1) return;
     const axis = (v, offset, size, viewport) => {
       const pos = offset + (v-.5)*size*zoom;
       if (Math.abs(pos) <= viewport/2) return v;
@@ -249,7 +255,12 @@
     return () => {
       const g = bounds();
       if (!allowed() || !g || points.size || pan) return;
-      local = true; visibleTarget(g); fn(); render();
+      local = true;
+      const beforeX = x, beforeY = y;
+      visibleTarget(g);
+      // Reveal a displaced target first. A second press confirms the click.
+      if (beforeX === x && beforeY === y) fn();
+      render();
     };
   }
   $('left').onclick = command(click);
@@ -257,12 +268,15 @@
   $('right').onclick = command(() => button(3));
   document.querySelectorAll('[data-wheel]').forEach(el => el.onclick = command(() => button(+el.dataset.wheel)));
   $('drag').onclick = command(() => { armed = !armed; });
-  $('direct').onclick = () => { if (allowed()) { cancel(); direct = !direct; render(); } };
+  $('direct').onclick = () => { if (allowed()) { cancel(); pan = false; direct = !direct; local = true; render(); } };
   $('speed').oninput = () => {
     $('speedValue').value = `${$('speed').value}×`;
     $('speed').setAttribute('aria-valuetext',`${$('speed').value} times`);
   };
-  $('pan').onclick = () => { cancel(); pan = !pan; render(); };
+  $('pan').onclick = () => {
+    cancel(); pan = !pan; render();
+    if (pan) stage.focus({preventScroll:true});
+  };
   function magnify(factor) {
     if (!bounds()) return;
     cancel(); const old = zoom; zoom = clamp(old * factor,1,6);
@@ -280,8 +294,32 @@
     $('gestures').hidden = !open; $('pointerHelp').setAttribute('aria-expanded',open);
   }
   $('pointerHelp').onclick = () => { cancel(); help($('gestures').hidden); };
+  const bar = $('pointerBar'), toggle = $('toolsToggle');
+  function tools(open) {
+    bar.hidden = !open;
+    toggle.setAttribute('aria-expanded',open);
+    toggle.title = open ? 'Hide desktop controls' : 'Show desktop controls';
+    if (open) bar.scrollLeft = 0;
+  }
+  toggle.onclick = () => { cancel(); tools(bar.hidden); toggle.focus({preventScroll:true}); };
   $('remote').addEventListener('keydown', e => {
-    if (e.target.closest('button,input[type=range]') || (e.shiftKey && e.key === 'Tab')) e.stopPropagation();
+    if (e.key === 'Escape' && !e.isComposing) {
+      if (e.target === $('ime')) $('keyboard').focus();
+      else if (!$('gestures').hidden && (e.target === $('pointerHelp') || $('gestures').contains(e.target) || e.target === stage)) {
+        cancel(); help(false); $('pointerHelp').focus();
+      } else if ((pan || armed || held || points.size) && (bar.contains(e.target) || e.target === stage || e.target === toggle)) {
+        pan = false; cancel();
+      } else if (!bar.hidden && (bar.contains(e.target) || e.target === toggle)) {
+        cancel(); tools(false); toggle.focus();
+      } else return;
+      e.preventDefault(); e.stopPropagation(); return;
+    }
+    if (e.target === stage && pan) {
+      const delta = {ArrowLeft:[32,0],ArrowRight:[-32,0],ArrowUp:[0,32],ArrowDown:[0,-32]}[e.key];
+      if (delta) { tx += delta[0]; ty += delta[1]; render(); e.preventDefault(); }
+      e.stopPropagation(); return;
+    }
+    if (e.target.closest('button,select,input[type=range]') || e.key === 'Tab') e.stopPropagation();
   });
   window.addEventListener('blur',cancel);
   window.addEventListener('pagehide',cancel);
@@ -300,7 +338,7 @@
   }
   function stop() {
     cancel(); session = null; local = pan = false; zoom = 1; tx = ty = 0; x = y = .5;
-    help(false); render();
+    direct = false; tools(true); help(false); render();
   }
   function start() {
     stop(); session = current; local = !!navigator.maxTouchPoints;

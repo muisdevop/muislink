@@ -1,0 +1,23 @@
+# Offline remote display lab
+
+Open `index.html` in Edge on the Windows host with `lab.css` and `lab.js` beside it. Use the same page through each unmodified product (MUISLink, AnyDesk, RustDesk, UltraViewer). No server, product integration, account or network resource is needed by the page. The operator at the host selects the exercise, presses Start once per attempt and grades after the viewer acts. Keep operator input out of the measurement window. Export JSON before reset, reload or leaving. Use a fresh block per condition. Reset confirms deletion of in-memory rows.
+
+Follow [protocol 1.0](../COMPETITIVE_SCORECARD.md) for registration, product plans, routes, randomization, counterbalancing and evidence requirements. Keep the same Windows 11 1080p host, Windows viewer and physical Android viewer, disable cursor prediction, warm up two minutes and test LAN (≤10 ms RTT) and impaired (80 ms RTT, 1% independent loss both directions), verified before and after. Repeat on three days. Keep separate dated block notes for setup, randomized order, evidence locations, reasons and deviations. Only predeclared equipment faults permit exclusion. Restart an entire affected block after a harness fault.
+
+## Camera record
+
+- Response uses a dark panel. Film the physical viewer action and the viewer's copy of the numbered white patch together at ≥240 fps. Keep both displays visible. For each of 100 trials per product, viewer and profile each day, wait for the dark panel, click once and match the trial ID. Measure `(first changed viewer frame − physical action frame) × 1000 / camera fps` ms. Ignore cursor and local feedback. Record raw frame indices, camera rate, uncertainty (one frame interval is 4.17 ms at 240 fps, plus any ambiguity), p50 and p95. Mark Missing if no viewer response within two seconds of the physical action, even if the host received a click. Keep failures in denominators. Over 1% missing invalidates latency scoring. Start is operator preparation. `browserClickAfterStartMs` includes human waiting and ends at browser dispatch, before paint or delivery. Never use it as physical latency.
+- Motion runs separately for 60 seconds. An elapsed-time clock selects `1 + floor(elapsed_ms × 60 / 1000)` with a repeating triangular marker. Delayed animation callbacks skip numbers. Count distinct numbers 0001–3600 visible on the viewer recording divided by 60 for delivered FPS. Compare the host recording for source stalls. `hostUpdates` counts DOM updates only. Hiding the page interrupts the run. Record CPU and bandwidth separately.
+
+## Mobile exercises
+
+- Accuracy uses the first press on a highlighted circle in a repeating nine-position sequence. Run 20 attempts per combination of 100/150% host scaling, portrait/landscape and fit/zoom. Follow the highlighted target. Record an off-target press as failed, including presses outside the panel.
+- Run 20 each of click, double-click, right-click, drag across the midpoint and release, downward scroll and viewer pinch. Check the panel event counts, intended result and absence of stray input. Pinch must zoom the viewer without host events. Confirm actual behavior and key or button release independently. Browser signals only enable grading.
+- Run 20 each of exact Unicode sample, End then Shift+Left selecting C, and supported Ctrl+A selecting ABC. Verify exact output and released keys. Use only sample text. The field is visible during the trial and cleared on grading. Export contains event counts and match flags, no text, key values or device identifiers. Keep private content out of recordings.
+- In view-only mode perform 20 each of touch, keyboard and drag. Verify actual attempts on film and complete rejection across the host, including outside the panel. Any leaked input fails. Silence alone cannot establish an attempt.
+
+Pass and Failed are manual judgments. Missing records an unanswered attempt. Pending means still open. Await review and completed motion require external review. Reconcile all rows against footage by block and ID, including late or lost events. Preserve originals and document corrections separately. Average condition rates equally. This fixture does not score products or establish the competitive gate.
+
+## Synthetic verification
+
+Run `node tests/benchmark-fixture.cjs` with the project's local Playwright Core and Edge. Expected result is PASS in an isolated offline browser. The test advances motion timestamps synthetically and checks local JSON, cleanup and layout. The document owns vertical scrolling, controls wrap, and three 48 px targets require at least 144 px of panel width. No physical device or remote session is exercised.

@@ -21,9 +21,19 @@ const owner={host:true,ws:{bufferedAmount:0},queued:0,send(k){if(k===2)sent++},r
   console.log({run,draw,sent,decode,ms:+(performance.now()-start).toFixed(2)});r.close();
   if(!baseline){assert.equal(draw,0);assert.equal(decode,0);assert.ok(sent>200&&sent<=400)}
  }
- const rtc=new Route(owner,[],false);rtc.create(1);rtc.setRoute(true);console.log('Canvas FPS requested',fps);
+ const rtc=new Route(owner,[],false);rtc.create(1);rtc.setRoute(true);console.log('Canvas FPS requested (fallback mock)',fps);
+ const jitter=[13,6,15,7,12,5,14,8];let jSent=0,jBase=now+1000;
+ const jOwner={host:true,ws:{bufferedAmount:0},queued:0,send(k){if(k===2)jSent++},route(){}};
+ const jr=new Route(jOwner,[],true);for(let i=0;i<100;i++){now=jBase+i*50+jitter[i%jitter.length];await jr.frame(new Uint8Array(32000));}
+ jr.close();console.log('Jittered relay admitted (of 100)',jSent);
  if(baseline){rtc.close();return}
+ assert.equal(jSent,100);
  assert.equal(fps,30);assert.ok(rtc.captureDelay()>=33&&rtc.captureDelay()<=34);rtc.close();
+ let pushFps=null,pushCount=0;const origCaptureStream=canvas.captureStream;
+ canvas.captureStream=n=>{pushFps=n;const t={requestFrame(){pushCount++},stop(){}};return {getVideoTracks:()=>[t],getTracks:()=>[t]}};
+ const rtcPush=new Route(owner,[],false);rtcPush.create(1);rtcPush.setRoute(true);
+ await rtcPush.frame(new Uint8Array(100));await rtcPush.frame(new Uint8Array(100));
+ assert.equal(pushFps,0);assert.equal(pushCount,3);assert.equal(decode,2);assert.equal(closed,2);rtcPush.close();canvas.captureStream=origCaptureStream;decode=closed=0;
  canvas.width=300;canvas.height=150;
  const prime=new Route(owner,[],false);assert.equal(canvas.width,1);
  await prime.frame(new Uint8Array(100));await prime.frame(new Uint8Array(100));

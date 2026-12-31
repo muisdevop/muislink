@@ -3,4 +3,26 @@
 #remote .toolbar{flex:none;gap:6px;padding:4px 8px}#remote .live,#remote #route{min-width:0;overflow:hidden;white-space:nowrap}#access,#route{overflow:hidden;text-overflow:ellipsis}#route{flex:1}#remote #end{flex:none;min-height:44px}
 #pointerBar,#remote #keys{display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap;background:#102738}#pointerBar{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:5px 8px;font-size:14px}#remote #keys{padding:0;overflow:visible}#pointerBar button,#remote #keys button,#pointerHelp{flex:none;min-width:44px;min-height:44px;padding:0 11px;background:#234050;color:#ecf8fa}#remote #pointerBar button[aria-pressed=true],#pointerHelp[aria-expanded=true]{background:#89ead5;color:#102738}#keys label{margin:0 0 0 6px}#speed{width:110px;height:44px;accent-color:var(--mint)}#speedValue{display:inline-block;min-width:4ch}#gestures{max-height:28dvh;overflow:auto;padding:8px 12px;line-height:1.45;background:#17364a;font-size:14px}
 #stage{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}#stage:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}#pointerCursor{pointer-events:none;position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px;border-radius:50%;background:#32e2db66;border:2px solid white;box-shadow:0 0 0 1.5px #07141e,0 1px 5px #0009}#pointerCursor.held{background:#ff9857}#stage.panning{cursor:grab}#stage.panning:active{cursor:grabbing}#remote button:focus-visible,#speed:focus-visible{outline-offset:-3px}
-@media(max-width:340px){#remote .toolbar{padding-inline:4px;gap:4px}#remote #end{padding-inline:6px}}
+#toolsToggle{flex:none;min-width:44px;gap:7px;padding:0 9px;background:#234050;color:#ecf8fa}
+#toolsToggle::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-135deg)}
+#toolsToggle[aria-expanded=true]::after{transform:rotate(45deg)}
+#toolsToggle[aria-expanded=true]{background:#89ead5;color:#102738}
+#remote #keys{order:-1}
+#remote #keys button,#pointerBar button{scroll-margin-inline:8px}
+#remote #keys #direct{border:1px solid #89ead5}
+#remote #pointerBar button:focus-visible,#remote .toolbar button:focus-visible,#quality:focus-visible{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 0 5px #07141e}
+#quality{font:inherit;min-height:44px;border-radius:8px;padding:0 8px}
+#gestures{overscroll-behavior:contain;overflow-wrap:anywhere}
+#remote:has(#ime:focus) #keyboard{background:#89ead5;color:#102738}
+@media(max-width:420px){
+ #remote .toolbar{padding-inline:4px;gap:4px;font-size:13px}
+ #remote .toolbar #diagToggle{flex-basis:44px;padding:0 4px}
+ #remote #end{padding-inline:6px;min-width:48px}
+ #end span{display:none}#end::before{content:'Stop'}
+ #toolsToggle{padding:0 6px}
+ #remote #keys button{padding:0 8px;font-size:13px}
+ #pointerBar,#remote #keys{gap:4px}#pointerBar{padding-inline:4px}
+ #remote .live{gap:4px}#remote .live i{flex:none}
+}
+@media(max-width:355px){#remote .live{font-size:12px}#remote .live i{display:none}#toolsToggle{font-size:12px}}
+@media(max-height:420px){#remote .toolbar,#pointerBar{padding-block:2px}}
