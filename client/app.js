@@ -1,8 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id), bridge=window.chrome?.webview;
 let current=null,sharing=!!bridge,server='ws://127.0.0.1:8787',relay=false;
-try{server=localStorage.getItem('reach.server')||server;relay=localStorage.getItem('reach.relay')==='true';}catch{}
-window.reachActive=false;
+try{server=localStorage.getItem('muislink.server')||server;relay=localStorage.getItem('muislink.relay')==='true';}catch{}
+window.muislinkActive=false;
 function notice(text='',error=false){$('notice').hidden=!text;$('notice').textContent=text;$('notice').className=error?'error':'';}
 function tab(host){sharing=!!bridge&&host;$('sharePane').hidden=!sharing;$('joinPane').hidden=sharing;$('shareTab').setAttribute('aria-pressed',sharing);$('joinTab').setAttribute('aria-pressed',!sharing);notice();}
 $('tabs').hidden=!bridge;tab(sharing);
@@ -16,12 +16,12 @@ function config(open){$('config').hidden=!open;$('start').hidden=open;$('setting
 $('settings').onclick=()=>config($('config').hidden);
 $('save').onclick=()=>{
   try{server=endpoint($('endpoint').value);}catch(e){notice(e.message,true);return;}
-  relay=$('forceRelay').checked;try{localStorage.setItem('reach.server',server);localStorage.setItem('reach.relay',String(relay));}catch{}
+  relay=$('forceRelay').checked;try{localStorage.setItem('muislink.server',server);localStorage.setItem('muislink.relay',String(relay));}catch{}
   config(false);notice('Server settings saved.');
 };
 function wait(title,txt){$('waitTitle').textContent=title;$('waitText').textContent=txt;}
 function stop(reason='Session ended.',error=false){
-  const s=current;if(!s)return;current=null;window.reachActive=false;
+  const s=current;if(!s)return;current=null;window.muislinkActive=false;
   if(s.host)bridge.postMessage('stop');
   clearInterval(s.watch);clearTimeout(s.grab);s.media?.close();s.ws?.close();s.code='';s.crypto=null;
   $('invite').textContent=$('code').value=$('ime').value='';$('copyLabel').textContent='Copy';
@@ -29,7 +29,7 @@ function stop(reason='Session ended.',error=false){
   $('home').hidden=$('start').hidden=false;$('cancel').textContent='Cancel';$('loading').hidden=false;
   notice(reason,error);
 }
-window.reachStop=()=>stop();$('end').onclick=window.reachStop;
+window.muislinkStop=()=>stop();$('end').onclick=window.muislinkStop;
 $('cancel').onclick=()=>{if(current?.state==='ask'){const s=current;s.send(1,{op:'deny'}).finally(()=>{if(current===s)stop('Access declined.');});}else stop();};
 window.addEventListener('pagehide',()=>stop());
 $('copyBtn').onclick=async()=>{
@@ -44,11 +44,11 @@ class Session {
   constructor(host,code){this.host=host;this.code=code;this.state='opening';this.queued=0;this.out=Promise.resolve();this.in=Promise.resolve();this.last=Date.now();this.fallback=relay;}
   fail(reason){if(current===this)stop(reason,true);}
   async start(){
-    this.crypto=await ReachWire.session(this.code,this.host);if(current!==this)return;
+    this.crypto=await MUISLinkWire.session(this.code,this.host);if(current!==this)return;
     const ws=this.ws=new WebSocket(endpoint(server)+'/v1');ws.binaryType='arraybuffer';
     ws.onopen=()=>{if(current===this)ws.send(JSON.stringify({op:this.host?'create':'join',room:this.crypto.room}));};
     ws.onmessage=e=>{if(current!==this)return;this.in=this.in.then(()=>this.receive(e.data)).catch(()=>this.fail('Session authentication failed. Request a new invite.'));};
-    ws.onclose=()=>{if(current===this)this.in.finally(()=>this.fail(this.state==='opening'?'Cannot reach the server. Check the server address and start ReachServer.':'Connection closed. Create a fresh invite to reconnect.'));};
+    ws.onclose=()=>{if(current===this)this.in.finally(()=>this.fail(this.state==='opening'?'Cannot reach the server. Check the server address and start MUISLinkServer.':'Connection closed. Create a fresh invite to reconnect.'));};
     this.watch=setInterval(()=>{
       if(current!==this)return;
       if(this.state==='opening'&&Date.now()-this.last>12000)this.fail('Connection timed out. Check the server address.');
@@ -130,8 +130,8 @@ if(bridge)bridge.addEventListener('message',e=>{
 function begin(host){
   if(current||host&&!bridge)return;
   try{
-    endpoint(server);const code=host?ReachWire.invite():ReachWire.normalize($('code').value);
-    const s=current=new Session(host,code);window.reachActive=true;notice();$('settings').disabled=true;$('start').hidden=true;$('waiting').hidden=false;wait('Connecting…','Opening a secure session.');s.start().catch(()=>s.fail('Could not start the session. Check the server and system WebView.'));
+    endpoint(server);const code=host?MUISLinkWire.invite():MUISLinkWire.normalize($('code').value);
+    const s=current=new Session(host,code);window.muislinkActive=true;notice();$('settings').disabled=true;$('start').hidden=true;$('waiting').hidden=false;wait('Connecting…','Opening a secure session.');s.start().catch(()=>s.fail('Could not start the session. Check the server and system WebView.'));
   }catch(e){notice(e.message,true);}
 }
 $('create').onclick=()=>begin(true);$('joinPane').onsubmit=e=>{e.preventDefault();begin(false);};

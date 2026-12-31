@@ -1,4 +1,4 @@
-// Reach is a transient rendezvous and encrypted packet relay. It never stores payloads.
+// MUISLink is a transient rendezvous and encrypted packet relay. It never stores payloads.
 package main
 
 import (
@@ -113,7 +113,8 @@ func fail(c *websocket.Conn, reason string) {
 	_ = send(c, map[string]string{"op": "error", "reason": reason})
 }
 func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
-	if origin := req.Header.Get("Origin"); origin != "" && origin != "https://reach.invalid" {
+	origins := req.Header.Values("Origin")
+	if len(origins) > 1 || (len(origins) == 1 && origins[0] != "https://muislink.invalid" && origins[0] != "https://reach.invalid") {
 		http.Error(w, "origin denied", 403)
 		return
 	}
@@ -124,7 +125,7 @@ func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "capacity", 503)
 		return
 	}
-	c, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: []string{"reach.invalid"}})
+	c, err := websocket.Accept(w, req, &websocket.AcceptOptions{OriginPatterns: []string{"muislink.invalid", "reach.invalid"}})
 	if err != nil {
 		return
 	}
@@ -229,9 +230,16 @@ func (h *hub) routes() http.Handler {
 	})
 	return mux
 }
+func setting(suffix string) string {
+	if value, present := os.LookupEnv("MUISLINK_" + suffix); present {
+		return value
+	}
+	return os.Getenv("REACH_" + suffix)
+}
+
 func urls(name string, allowed ...string) []string {
 	var out []string
-	for _, v := range strings.Split(os.Getenv(name), ",") {
+	for _, v := range strings.Split(setting(name), ",") {
 		v = strings.TrimSpace(v)
 		if v == "" {
 			continue
@@ -262,20 +270,20 @@ func main() {
 		log.Fatal("Provide both -cert and -key")
 	}
 	if *cert == "" && !net.ParseIP(host).IsLoopback() {
-		if os.Getenv("REACH_PRIVATE_PROXY") != "1" {
-			log.Fatal("A non-loopback listener requires -cert and -key unless REACH_PRIVATE_PROXY=1 behind a trusted TLS proxy")
+		if setting("PRIVATE_PROXY") != "1" {
+			log.Fatal("A non-loopback listener requires -cert and -key unless MUISLINK_PRIVATE_PROXY=1 behind a trusted TLS proxy")
 		}
 		log.Print("Private proxy mode: restrict cleartext listener access to the trusted TLS proxy")
 	}
 	h := newHub()
-	h.stun = urls("REACH_STUN", "stun:")
-	h.turn = urls("REACH_TURN", "turn:", "turns:")
-	h.secret = os.Getenv("REACH_TURN_SECRET")
+	h.stun = urls("STUN", "stun:")
+	h.turn = urls("TURN", "turn:", "turns:")
+	h.secret = setting("TURN_SECRET")
 	if len(h.turn) > 0 && len(h.secret) < 24 {
-		log.Fatal("Configure REACH_TURN_SECRET with at least 24 characters")
+		log.Fatal("Configure MUISLINK_TURN_SECRET with at least 24 characters")
 	}
 	srv := &http.Server{Addr: *addr, Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(os.Stderr, "HTTP: ", 0)}
-	log.Printf("Reach backend ready on port %s (TLS=%t, TURN=%t)", strings.Split(*addr, ":")[len(strings.Split(*addr, ":"))-1], *cert != "", len(h.turn) > 0)
+	log.Printf("MUISLink backend ready on port %s (TLS=%t, TURN=%t)", strings.Split(*addr, ":")[len(strings.Split(*addr, ":"))-1], *cert != "", len(h.turn) > 0)
 	if *cert != "" {
 		err = srv.ListenAndServeTLS(*cert, *key)
 	} else {

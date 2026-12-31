@@ -1,4 +1,4 @@
-package app.reach.viewer;
+package app.muislink.viewer;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -15,7 +15,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView web;
-    private static final String HOME = "https://reach.invalid/";
+    private static final String HOME = "https://muislink.invalid/";
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -64,11 +64,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(web==null){finish();return;}
-        web.evaluateJavascript("Boolean(window.reachActive)",result->{
-            if("true".equals(result))new AlertDialog.Builder(this).setTitle("End this session?").setMessage("You will need a new invite to reconnect.").setNegativeButton("Stay",null).setPositiveButton("End session",(d,n)->{if(web!=null)web.evaluateJavascript("window.reachStop()",null);}).show();
+        web.evaluateJavascript("Boolean(window.muislinkActive)",result->{
+            if("true".equals(result))new AlertDialog.Builder(this).setTitle("End this session?").setMessage("You will need a new invite to reconnect.").setNegativeButton("Stay",null).setPositiveButton("End session",(d,n)->{if(web!=null)web.evaluateJavascript("window.muislinkStop()",null);}).show();
             else finish();
         });
     }
-    @Override protected void onStop(){if(web!=null)web.evaluateJavascript("if(window.reachStop)window.reachStop()",null);super.onStop();}
+    @Override protected void onStop(){if(web!=null)web.evaluateJavascript("if(window.muislinkStop)window.muislinkStop()",null);super.onStop();}
     @Override protected void onDestroy(){if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
 }

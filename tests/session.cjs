@@ -10,8 +10,8 @@ async function client(browser,host){
  const ctx=await browser.newContext({viewport:host?{width:980,height:760}:{width:390,height:820}});
  const p=await ctx.newPage();
  const cdp=await ctx.newCDPSession(p);const {targetInfo}=await cdp.send('Target.getTargetInfo');
- await cdp.send('Browser.setPermission',{permission:{name:'loopback-network'},setting:'granted',origin:'https://reach.invalid',browserContextId:targetInfo.browserContextId});
- await p.route('https://reach.invalid/**',r=>r.fulfill({path:path.join(base,'.work','assets','index.html'),contentType:'text/html; charset=utf-8'}));
+ await cdp.send('Browser.setPermission',{permission:{name:'loopback-network'},setting:'granted',origin:'https://muislink.invalid',browserContextId:targetInfo.browserContextId});
+ await p.route('https://muislink.invalid/**',r=>r.fulfill({path:path.join(base,'.work','assets','index.html'),contentType:'text/html; charset=utf-8'}));
  if(host)await p.addInitScript(()=>{
    window.audit=[];let callback;const c=document.createElement('canvas');c.width=640;c.height=360;const g=c.getContext('2d');let i=0;
    window.chrome.webview={addEventListener:(name,fn)=>{callback=fn;},postMessage:m=>{
@@ -20,7 +20,7 @@ async function client(browser,host){
      if(m.startsWith('request:'))emit('allow:'+m.slice(8));window.audit.push(m);
    }};
  });
- await p.goto('https://reach.invalid/');return p;
+ await p.goto('https://muislink.invalid/');return p;
 }
 async function configure(p,relay){
  p.setDefaultTimeout(12000);p.on('pageerror',e=>console.error('Page error',e.name,String(e.message).substring(0,100)));
@@ -38,7 +38,7 @@ async function input(viewer){
  const r=await viewer.locator('#stage').boundingBox();await viewer.mouse.click(r.x+r.width/2,r.y+r.height/2);await viewer.keyboard.press('a');await viewer.locator('[data-key="13"]').click();
 }
 async function run(){
- const srv=spawn(path.join(base,'dist','ReachServer.exe'),['-listen','127.0.0.1:18789'],{windowsHide:true,stdio:'ignore'});let browser,host,viewer;
+ const srv=spawn(path.join(base,'dist','MUISLinkServer.exe'),['-listen','127.0.0.1:18789'],{windowsHide:true,stdio:'ignore'});let browser,host,viewer;
  try{
   await ready('http://127.0.0.1:18789/healthz');assert.equal(srv.exitCode,null);
   browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']});

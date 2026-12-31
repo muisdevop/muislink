@@ -1,6 +1,6 @@
 'use strict';
 // Browser and Node share the exact packet codec. Serialize open() calls per session.
-const ReachWire = (() => {
+const MUISLinkWire = (() => {
   const abc = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   const enc = new TextEncoder(), dec = new TextDecoder('utf-8', {fatal:true});
   const bytes = s => enc.encode(s);
@@ -12,6 +12,7 @@ const ReachWire = (() => {
   }
   async function session(raw,host) {
     const code=normalize(raw), api=crypto.subtle;
+    // The v1 room and key labels are protocol constants shared with older clients.
     const salt=new Uint8Array(await api.digest('SHA-256',bytes('Reach/v1/room/'+code)));
     const room=[...salt].map(n=>n.toString(16).padStart(2,'0')).join('');
     const base=await api.importKey('raw',bytes(code),'HKDF',false,['deriveKey']);
@@ -40,4 +41,4 @@ const ReachWire = (() => {
   }
   return {invite,normalize,session};
 })();
-if(typeof module!=='undefined')module.exports=ReachWire;
+if(typeof module!=='undefined')module.exports=MUISLinkWire;

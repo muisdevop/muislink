@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="512" height="512" role="img" aria-label="MUISLink">
+  <rect width="48" height="48" rx="12" fill="#0b203b"/>
+  <path d="M11 34V13L24 26 37 13V34" fill="none" stroke="#32e2db" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M6 29h10v10H6zM32 29h10v10H32z" fill="#f1fcff"/>
+  <path d="M9 32h4v4H9zM35 32h4v4h-4z" fill="#0b203b"/>
+</svg>

@@ -1,4 +1,4 @@
-module reach.local/server
+module github.com/muisdevop/muislink/backend
 
 go 1.26
 

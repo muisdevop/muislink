@@ -1,13 +1,13 @@
 ---
 name: Bug report
-about: Report a reproducible problem with Reach
+about: Report a reproducible problem with MUISLink
 ---
 
 For suspected vulnerabilities, follow SECURITY.md privately. Remove invites, credentials, addresses and private screen content.
 
 ## Environment
 
-Reach version or commit, OS, WebView version, and connection mode (direct or relay, if known)
+MUISLink version or commit, OS, WebView version, and connection mode (direct or relay, if known)
 
 ## Steps to reproduce
 

@@ -1,4 +1,4 @@
-# Contributing to Reach
+# Contributing to MUISLink
 
 For suspected vulnerabilities, follow [the security policy](SECURITY.md) privately. For other bugs, include the smallest reproducible example and your platform in an issue.
 

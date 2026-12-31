@@ -1,4 +1,4 @@
-// Reach for Windows. Only this process can start native capture or inject approved input.
+// MUISLink for Windows. Only this process can start native capture or inject approved input.
 #include <windows.h>
 #include <objidl.h>
 #include <shlobj.h>
@@ -14,7 +14,7 @@
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using std::wstring;
-static constexpr wchar_t home[]=L"https://reach.invalid/";
+static constexpr wchar_t home[]=L"https://muislink.invalid/";
 static HWND win{},banner{};
 static ComPtr<ICoreWebView2Environment> env;
 static ComPtr<ICoreWebView2Controller> controller;
@@ -24,7 +24,7 @@ static ULONGLONG lastGrab=0;
 static unsigned generation=0;
 static void tell(const wstring& s){if(page)page->PostWebMessageAsString(s.c_str());}
 static void releaseMouse(){
-#ifndef REACH_TEST
+#ifndef MUISLINK_TEST
     if(leftHeld){INPUT i{};i.type=INPUT_MOUSE;i.mi.dwFlags=MOUSEEVENTF_LEFTUP;SendInput(1,&i,sizeof(INPUT));}
 #endif
     leftHeld=false;
@@ -35,7 +35,7 @@ static void revoke(){
     if(banner){DestroyWindow(banner);banner=nullptr;}
 }
 static void stopNow(){revoke();tell(L"stop");}
-static void fail(const wchar_t* msg){revoke();MessageBoxW(win,msg,L"Reach",MB_OK|MB_ICONERROR);PostMessageW(win,WM_CLOSE,0,0);}
+static void fail(const wchar_t* msg){revoke();MessageBoxW(win,msg,L"MUISLink",MB_OK|MB_ICONERROR);PostMessageW(win,WM_CLOSE,0,0);}
 static LRESULT CALLBACK bannerProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_LBUTTONUP:case WM_CLOSE:stopNow();return 0;
@@ -43,27 +43,27 @@ static LRESULT CALLBACK bannerProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         PAINTSTRUCT ps{};HDC dc=BeginPaint(h,&ps);RECT r{};GetClientRect(h,&r);
         auto bg=CreateSolidBrush(RGB(151,44,38));FillRect(dc,&r,bg);DeleteObject(bg);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));auto font=CreateFontW(-16,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");auto old=SelectObject(dc,font);
-        DrawTextW(dc,control?L"Reach  •  Control enabled     |     Stop sharing":L"Reach  •  View only     |     Stop sharing",-1,&r,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+        DrawTextW(dc,control?L"MUISLink  •  Control enabled     |     Stop sharing":L"MUISLink  •  View only     |     Stop sharing",-1,&r,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
         SelectObject(dc,old);DeleteObject(font);EndPaint(h,&ps);return 0;
     }}return DefWindowProcW(h,msg,wp,lp);
 }
 static void consent(bool allowInput){
     if(sharing||prompting)return;
     auto ticket=generation;prompting=true;
-#ifdef REACH_TEST
+#ifdef MUISLINK_TEST
     const int result=IDYES;
 #else
     const int result=MessageBoxW(win,allowInput?
         L"Share your primary display and allow remote mouse and keyboard control?\n\nThe person with the invite will be able to operate your PC. Close sensitive windows first. Only continue with someone you trust.\n\nClick the red bar or press Ctrl+Alt+End to stop.":
-        L"Share your entire primary display for viewing only?\n\nThe person with the invite will see everything on this screen. Close sensitive windows first.\n\nClick the red bar or press Ctrl+Alt+End to stop.",L"Reach — confirm sharing",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND);
+        L"Share your entire primary display for viewing only?\n\nThe person with the invite will see everything on this screen. Close sensitive windows first.\n\nClick the red bar or press Ctrl+Alt+End to stop.",L"MUISLink — confirm sharing",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND);
 #endif
     prompting=false;
     if(ticket!=generation||!page)return;
     if(result!=IDYES){tell(L"denied");return;}
     control=allowInput;
-#ifndef REACH_TEST
+#ifndef MUISLINK_TEST
     if(!RegisterHotKey(win,1,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_END)){revoke();tell(L"failed");return;}
-    banner=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"ReachStop",L"Reach • Stop sharing",WS_POPUP|WS_VISIBLE,(GetSystemMetrics(SM_CXSCREEN)-344)/2,4,344,40,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    banner=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"MUISLinkStop",L"MUISLink • Stop sharing",WS_POPUP|WS_VISIBLE,(GetSystemMetrics(SM_CXSCREEN)-400)/2,4,400,40,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     if(!banner){revoke();tell(L"failed");return;}
 #endif
     sharing=true;lastGrab=GetTickCount64();SetTimer(win,1,1000,nullptr);
@@ -84,7 +84,7 @@ static wstring encodeJpeg(Gdiplus::Bitmap& image){
     }GlobalUnlock(mem);return out;
 }
 static wstring capture(){
-#ifdef REACH_TEST
+#ifdef MUISLINK_TEST
     Gdiplus::Bitmap image(640,360,PixelFormat24bppRGB);
     {Gdiplus::Graphics g(&image);g.Clear(Gdiplus::Color(22,74,105));Gdiplus::SolidBrush brush(Gdiplus::Color(97,225,180));g.FillRectangle(&brush,static_cast<int>(GetTickCount64()/8%540),130,100,100);}
     return encodeJpeg(image);
@@ -121,7 +121,7 @@ static void input(const wstring& msg){
         const int vk=_wtoi(msg.c_str()+2);if(vk==8||vk==9||vk==13||vk==27||(vk>=33&&vk<=40)||vk==46)key(static_cast<WORD>(vk),false);
     }else if(msg.starts_with(L"t:")&&msg.size()<=130){for(size_t i=2;i<msg.size();++i){if(msg[i]<32||msg[i]==127)return;key(msg[i],true);}}
     if(batch.empty())return;
-#ifdef REACH_TEST
+#ifdef MUISLINK_TEST
     tell(msg[0]==L'p'?L"observed:pointer":L"observed:key");
 #else
     if(SendInput(static_cast<UINT>(batch.size()),batch.data(),sizeof(INPUT))!=batch.size()){releaseMouse();}
@@ -152,7 +152,7 @@ static HRESULT setupPage(HRESULT hr,ICoreWebView2Controller* c){
     }).Get(),&token);
     page->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a)->HRESULT{return a->put_Handled(TRUE);}).Get(),&token);
     page->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([](ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs*)->HRESULT{revoke();PostMessageW(win,WM_CLOSE,0,0);return S_OK;}).Get(),&token);
-    page->AddWebResourceRequestedFilter(L"https://reach.invalid/*",COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    page->AddWebResourceRequestedFilter(L"https://muislink.invalid/*",COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     page->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2WebResourceRequestedEventArgs* a)->HRESULT{
         ComPtr<ICoreWebView2WebResourceRequest> request;a->get_Request(&request);LPWSTR url=nullptr;request->get_Uri(&url);bool valid=url&&wcscmp(url,home)==0;CoTaskMemFree(url);
         auto r=FindResourceW(nullptr,MAKEINTRESOURCEW(101),RT_RCDATA);if(!r)return E_FAIL;
@@ -182,21 +182,21 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
     Gdiplus::GdiplusStartupInput gdip;ULONG_PTR gdToken{};if(Gdiplus::GdiplusStartup(&gdToken,&gdip,nullptr)!=Gdiplus::Ok)return 1;
-    WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=proc;wc.lpszClassName=L"ReachMain";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=GetSysColorBrush(COLOR_WINDOW);wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);RegisterClassW(&wc);
-    wc.lpszClassName=L"ReachStop";wc.lpfnWndProc=bannerProc;wc.hCursor=LoadCursorW(nullptr,IDC_HAND);RegisterClassW(&wc);
+    WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=proc;wc.lpszClassName=L"MUISLinkMain";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=GetSysColorBrush(COLOR_WINDOW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(102));if(!wc.hIcon)wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);RegisterClassW(&wc);
+    wc.lpszClassName=L"MUISLinkStop";wc.lpfnWndProc=bannerProc;wc.hCursor=LoadCursorW(nullptr,IDC_HAND);RegisterClassW(&wc);
     RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min<int>(980,work.right-work.left),height=std::min<int>(820,work.bottom-work.top);
-    win=CreateWindowExW(0,L"ReachMain",L"Reach — Remote desktop",WS_OVERLAPPEDWINDOW,(work.left+work.right-width)/2,(work.top+work.bottom-height)/2,width,height,nullptr,nullptr,instance,nullptr);
+    win=CreateWindowExW(0,L"MUISLinkMain",L"MUISLink — Remote desktop",WS_OVERLAPPEDWINDOW,(work.left+work.right-width)/2,(work.top+work.bottom-height)/2,width,height,nullptr,nullptr,instance,nullptr);
     if(!win)return 1;ShowWindow(win,show);UpdateWindow(win);
     PWSTR local=nullptr;if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local)))return 1;
-    wstring folder=wstring(local)+L"\\Reach\\WebView2";CoTaskMemFree(local);
-#ifdef REACH_TEST
+    wstring folder=wstring(local)+L"\\MUISLink\\WebView2";CoTaskMemFree(local);
+#ifdef MUISLINK_TEST
     folder+=L"-test-"+std::to_wstring(GetCurrentProcessId());
 #endif
     auto hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,folder.c_str(),nullptr,Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT status,ICoreWebView2Environment* e)->HRESULT{
-        if(FAILED(status)||!e){fail(L"Install the Microsoft Edge WebView2 Runtime to use Reach.");return S_OK;}
+        if(FAILED(status)||!e){fail(L"Install the Microsoft Edge WebView2 Runtime to use MUISLink.");return S_OK;}
         env=e;return e->CreateCoreWebView2Controller(win,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(setupPage).Get());
     }).Get());
-    if(FAILED(hr))fail(L"Install the Microsoft Edge WebView2 Runtime to use Reach.");
+    if(FAILED(hr))fail(L"Install the Microsoft Edge WebView2 Runtime to use MUISLink.");
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     Gdiplus::GdiplusShutdown(gdToken);CoUninitialize();return 0;
 }

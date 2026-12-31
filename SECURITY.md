@@ -1,4 +1,4 @@
-# Reporting a vulnerability in Reach
+# Reporting a vulnerability in MUISLink
 
 If you suspect unauthorized access, stop sharing and close the session. Revoke or rotate exposed credentials. Test only on devices you own or have explicit permission to use.
 

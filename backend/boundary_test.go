@@ -36,6 +36,7 @@ func TestTLSAndOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, a, "ready", "")
+	opt.HTTPHeader.Set("Origin", "https://muislink.invalid")
 	b, _, err := websocket.Dial(ctx, url, opt)
 	if err != nil {
 		t.Fatal(err)

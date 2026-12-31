@@ -1,4 +1,4 @@
-"""Build Reach on Windows without global package installation. Python 3.10+."""
+"""Build MUISLink on Windows without global package installation. Python 3.10+."""
 import argparse, hashlib, json, os, secrets, shutil, subprocess, sys, urllib.request, zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
@@ -32,13 +32,13 @@ def backend():
     env=dict(os.environ,CGO_ENABLED='0',GOTOOLCHAIN='local')
     run(go,'mod','verify',cwd=ROOT/'backend',env=env)
     run(go,'test','./...',cwd=ROOT/'backend',env=env)
-    run(go,'build','-trimpath','-ldflags','-s -w','-o',DIST/'ReachServer.exe','.',cwd=ROOT/'backend',env=env)
+    run(go,'build','-trimpath','-ldflags','-s -w','-o',DIST/'MUISLinkServer.exe','.',cwd=ROOT/'backend',env=env)
 
 def desktop(test):
     bundle()
     vswhere=Path(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/Installer/vswhere.exe'
     vs=Path(subprocess.check_output([vswhere,'-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'],text=True).strip())
-    env=dict(os.environ,REACH_VCVARS=str(vs/'VC/Auxiliary/Build/vcvars64.bat'))
+    env=dict(os.environ,MUISLINK_VCVARS=str(vs/'VC/Auxiliary/Build/vcvars64.bat'))
     run('cmd.exe','/d','/c','desktop\\build.cmd','test' if test else 'release',env=env)
     for n in ('LICENSE','NOTICE'):shutil.copyfile(TOOLS/('webview2/'+n+'.txt'),DIST/('WebView2-'+n+'.txt'))
 
@@ -47,9 +47,11 @@ def android(test):
     sdk=Path(shutil.which('adb')).resolve().parents[1]
     bt=sdk/'build-tools/36.0.0';platform=sdk/'platforms/android-36/android.jar'
     out=WORK/('android-test' if test else 'android');out.mkdir(exist_ok=True)
-    classes=out/'classes';classes.mkdir(exist_ok=True)
+    classes=out/'classes'
+    if classes.exists():shutil.rmtree(classes)
+    classes.mkdir()
     manifest=(ROOT/'android/AndroidManifest.xml').read_text('utf-8')
-    if test:manifest=manifest.replace('<application ','<application android:debuggable="true" ').replace('package="app.reach.viewer"','package="app.reach.viewer.test"').replace('android:name=".MainActivity"','android:name="app.reach.viewer.MainActivity"')
+    if test:manifest=manifest.replace('<application ','<application android:debuggable="true" ').replace('package="app.muislink.viewer"','package="app.muislink.viewer.test"').replace('android:name=".MainActivity"','android:name="app.muislink.viewer.MainActivity"')
     (out/'AndroidManifest.xml').write_text(manifest,encoding='utf-8')
     run(bt/'aapt2.exe','compile','--dir','android/res','-o',out/'res.zip')
     run(bt/'aapt2.exe','link','-I',platform,'--manifest',out/'AndroidManifest.xml','-A',WORK/'assets','-o',out/'base.apk',out/'res.zip')
@@ -61,8 +63,8 @@ def android(test):
     key=WORK/'development.jks';pw=WORK/'development.pass'
     if not key.exists():
         pw.write_text(secrets.token_urlsafe(30),encoding='ascii')
-        run('keytool','-genkeypair','-alias','reachdev','-keyalg','RSA','-keysize','3072','-validity','3650','-dname','CN=Reach Development','-keystore',key,'-storepass:file',pw,'-keypass:file',pw,'-noprompt')
-    dest=WORK/'ReachViewerTest.apk' if test else DIST/'ReachViewer.apk'
+        run('keytool','-genkeypair','-alias','muislinkdev','-keyalg','RSA','-keysize','3072','-validity','3650','-dname','CN=MUISLink Development','-keystore',key,'-storepass:file',pw,'-keypass:file',pw,'-noprompt')
+    dest=WORK/'MUISLinkViewerTest.apk' if test else DIST/'MUISLinkViewer.apk'
     sign=['java','--enable-native-access=ALL-UNNAMED','-jar',bt/'lib/apksigner.jar']
     run(*sign,'sign','--ks',key,'--ks-pass','file:'+str(pw),'--v4-signing-enabled','false','--out',dest,out/'aligned.apk')
     run(*sign,'verify','--verbose',dest)
