@@ -23,8 +23,18 @@
     toggle.setAttribute('aria-controls',group.id);
     function expand(open){group.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
     expand(false);toggle.onclick=()=>expand(group.hidden);
-    group.onkeydown=e=>{
-      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();expand(false);toggle.focus();}
+    toggle.onkeydown=group.onkeydown=e=>{
+      if(group.hidden || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)return;
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();expand(false);toggle.focus();return;
+      }
+      const items=Array.from(group.children),i=items.indexOf(e.target);
+      if(i<0)return;
+      const last=items.length-1;
+      const next={Home:0,End:last,ArrowLeft:Math.max(0,i-1),ArrowRight:Math.min(last,i+1)}[e.key];
+      if(!Number.isInteger(next))return;
+      e.preventDefault();e.stopPropagation();items[next].focus({preventScroll:true});
+      items[next].scrollIntoView({block:'nearest',inline:'center'});
     };
     for(const [name,label] of names){
       const button=document.createElement('button');button.type='button';

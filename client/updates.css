@@ -1,0 +1,5 @@
+#updates{margin-top:24px;border-top:1px solid #dce6e5;padding-top:20px}
+#updates h2{font-size:18px;margin:0 0 8px}
+#updates p{font-size:14px;margin:8px 0 12px;overflow-wrap:anywhere}
+#updates [role=status]{color:var(--ink);margin-bottom:0}
+#updates [role=status]:empty{margin:0}

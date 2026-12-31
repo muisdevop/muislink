@@ -8,7 +8,7 @@ const {setTimeout: sleep} = require('node:timers/promises');
 const net = require('node:net');
 const now = () => Math.round(performance.now());
 
-async function soak(url) {
+async function soak(url, waitMs = 0) {
   const code = wire.invite(), peers = [];
   const frame = new Uint8Array(8192);
   let start = 0, frames = 0, sent = 0, failure, closing = false;
@@ -64,6 +64,11 @@ async function soak(url) {
   try {
     const a = await connect(true);
     await until(()=>a.state==='ready',12000);
+    if (waitMs) {
+      const ready = now();
+      await until(()=>now()-ready >= waitMs, waitMs+5000);
+      console.log('Invite wait ms',now()-ready);
+    }
     const b = await connect(false);
     await until(()=>peers.every(p=>p.state==='live'),12000);
     start = now();
@@ -93,8 +98,7 @@ async function soak(url) {
     for (const p of peers) p.ws.close();
   }
 }
-async function main(target) {
-  if (target === '--public') return soak('wss://link.muiscloud.com/v1');
+async function local(target, run = soak) {
   if (!target) throw Error();
   const probe = net.createServer().listen(0,'127.0.0.1');
   await once(probe,'listening');
@@ -107,11 +111,16 @@ async function main(target) {
       await sleep(100);
       let ok = false;
       try { ok = (await fetch('http://'+addr+'/healthz',{signal:AbortSignal.timeout(500)})).ok; } catch {}
-      if (ok && child.exitCode===null) return await soak('ws://'+addr+'/v1');
+      if (ok && child.exitCode===null) return await run('ws://'+addr+'/v1');
     }
     throw Error();
   } finally {
     if (child.pid && child.exitCode===null) { const exited=once(child,'exit'); child.kill(); await exited; }
   }
 }
-main(process.argv[2]).catch(()=>{ console.error('Soak setup failed'); process.exitCode=1; });
+module.exports = {local, soak};
+if (require.main === module) {
+  const target = process.argv[2];
+  const run = target === '--public' ? soak('wss://link.muiscloud.com/v1') : local(target);
+  run.catch(()=>{ console.error('Soak setup failed'); process.exitCode=1; });
+}

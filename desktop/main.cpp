@@ -15,6 +15,11 @@
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 using std::wstring;
+#include "monitors.h"
+static Layout approved,grabLayout;
+static Screen selected,grabScreen;
+static Preset grabPreset=balanced;
+static wstring pendingCapture;
 static constexpr wchar_t home[]=L"https://muislink.invalid/";
 static HWND win{},banner{};
 static ComPtr<ICoreWebView2Environment> env;
@@ -36,8 +41,14 @@ static void releaseMouse(){
 #endif
     leftHeld=false;
 }
+#include "download.h"
+#include "recording.h"
+#include "audio.h"
 static void revoke(){
-    ++generation;grabRequested=false;sharing=control=false;releaseMouse();
+    stopSound();
+    if(sharing&&!control)cancelRecording(true);
+    ++generation;finishSave();grabRequested=false;sharing=control=false;releaseMouse();
+    approved.clear();selected={};pendingCapture.clear();
     UnregisterHotKey(win,1);KillTimer(win,1);
     if(banner){DestroyWindow(banner);banner=nullptr;}
 }
@@ -45,42 +56,70 @@ static void stopNow(){revoke();tell(L"stop");}
 static void fail(const wchar_t* msg){revoke();MessageBoxW(win,msg,L"MUISLink",MB_OK|MB_ICONERROR);PostMessageW(win,WM_CLOSE,0,0);}
 static LRESULT CALLBACK bannerProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
-    case WM_LBUTTONUP:case WM_CLOSE:stopNow();return 0;
+    case WM_LBUTTONUP:{
+        RECT r{};GetClientRect(h,&r);
+        const int x=static_cast<short>(LOWORD(lp));
+        if(sound&&x<r.right/(recording?3:2))stopSound();
+        else if(recording&&x<(sound?2*r.right/3:r.right/2)){cancelRecording();if(sound)paintSound();}
+        else stopNow();return 0;
+    }
+    case WM_CLOSE:stopNow();return 0;
     case WM_PAINT:{
         PAINTSTRUCT ps{};HDC dc=BeginPaint(h,&ps);RECT r{};GetClientRect(h,&r);
         auto bg=CreateSolidBrush(RGB(151,44,38));FillRect(dc,&r,bg);DeleteObject(bg);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));auto font=CreateFontW(-16,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");auto old=SelectObject(dc,font);
-        DrawTextW(dc,control?L"MUISLink  •  Control enabled     |     Stop sharing":L"MUISLink  •  View only     |     Stop sharing",-1,&r,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+        if(sound){
+            RECT audio=r;audio.right=r.right/(recording?3:2);r.left=audio.right;
+            DrawTextW(dc,L"● Stop audio",-1,&audio,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+        }
+        if(recording){
+            RECT left=r;left.right=sound?2*r.right/3:r.right/2;r.left=left.right;
+            DrawTextW(dc,L"● Stop recording",-1,&left,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+            DrawTextW(dc,L"Stop sharing",-1,&r,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+        }else DrawTextW(dc,sound||r.right<395?L"Stop sharing":control?L"MUISLink  •  Control enabled     |     Stop sharing":L"MUISLink  •  View only     |     Stop sharing",-1,&r,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
         SelectObject(dc,old);DeleteObject(font);EndPaint(h,&ps);return 0;
     }}return DefWindowProcW(h,msg,wp,lp);
 }
 static void consent(bool allowInput){
     if(sharing||prompting)return;
+    if(saveOp||saveDialog){tell(L"denied");return;}
     auto ticket=generation.load();prompting=true;
-#ifdef MUISLINK_TEST
-    const int result=IDYES;
-#else
-    const int result=MessageBoxW(win,allowInput?
-        L"Share your primary display and allow remote mouse and keyboard control?\n\nThe person with the invite will be able to operate your PC. Close sensitive windows first. Only continue with someone you trust.\n\nClick the red bar or press Ctrl+Alt+End to stop.":
-        L"Share your entire primary display for viewing only?\n\nThe person with the invite will see everything on this screen. Close sensitive windows first.\n\nClick the red bar or press Ctrl+Alt+End to stop.",L"MUISLink — confirm sharing",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND);
+    const auto all=screens();
+    const auto index=chooseScreen(win,all);
+    if(index>=all.size()||ticket!=generation||!page){prompting=false;if(ticket==generation&&page)tell(all.empty()?L"failed":L"denied");return;}
+    const Screen target=all[index];
+#ifndef MUISLINK_TEST
+    const wstring question=L"Share this display?\n\n"+target.label()+
+        (allowInput?L"\n\nAllow remote mouse and keyboard control of your PC? Keyboard input goes to the focused window, even on another screen. Only continue with someone you trust.":L"\n\nView only. The person with the invite will see everything on this display.")+
+        L"\n\nClose sensitive windows first. Click the red bar or press Ctrl+Alt+End to stop.";
+    const int result=MessageBoxW(win,question.c_str(),L"MUISLink — confirm sharing",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND);
 #endif
     prompting=false;
     if(ticket!=generation||!page)return;
+#ifndef MUISLINK_TEST
     if(result!=IDYES){tell(L"denied");return;}
-    control=allowInput;
+#endif
+    if(all!=screens()){revoke();tell(L"failed");return;}
+    approved=all;selected=target;control=allowInput;
 #ifndef MUISLINK_TEST
     if(!RegisterHotKey(win,1,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_END)){revoke();tell(L"failed");return;}
-    banner=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"MUISLinkStop",L"MUISLink • Stop sharing",WS_POPUP|WS_VISIBLE,(GetSystemMetrics(SM_CXSCREEN)-400)/2,4,400,40,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
-    if(!banner){revoke();tell(L"failed");return;}
+    const RECT area=target.work;
+    const int width=std::min<int>(400,area.right-area.left);
+    if(width<180||area.bottom-area.top<44){revoke();tell(L"failed");return;}
+    banner=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"MUISLinkStop",L"MUISLink • Stop sharing",WS_POPUP|WS_VISIBLE,area.left+(area.right-area.left-width)/2,area.top+4,width,40,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if(!banner||MonitorFromWindow(banner,MONITOR_DEFAULTTONULL)!=target.handle||ticket!=generation){revoke();tell(L"failed");return;}
 #endif
-    sharing=true;lastGrab=GetTickCount64();SetTimer(win,1,1000,nullptr);
+    if(!SetTimer(win,1,1000,nullptr)){revoke();tell(L"failed");return;}
+    sharing=true;lastGrab=GetTickCount64();
+    if(!control&&!observeRecording()){revoke();tell(L"failed");return;}
     tell(control?L"allow:control":L"allow:view");
+    if(!control)tell(L"audio:ready:"+std::to_wstring(generation.load()));
 }
-static wstring encodeJpeg(Gdiplus::Bitmap& image){
+static wstring encodeJpeg(Gdiplus::Bitmap& image,ULONG quality){
     // GDI+ JPEG encoder, provided by Windows.
     const CLSID jpeg={0x557cf401,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     ComPtr<IStream> stream;if(FAILED(CreateStreamOnHGlobal(nullptr,TRUE,&stream)))return {};
-    ULONG quality=73;Gdiplus::EncoderParameters params{};params.Count=1;params.Parameter[0]={Gdiplus::EncoderQuality,1,Gdiplus::EncoderParameterValueTypeLong,&quality};
+    Gdiplus::EncoderParameters params{};params.Count=1;params.Parameter[0]={Gdiplus::EncoderQuality,1,Gdiplus::EncoderParameterValueTypeLong,&quality};
     if(image.Save(stream.Get(),&jpeg,&params)!=Gdiplus::Ok)return {};
     STATSTG stat{};HGLOBAL mem{};
     if(FAILED(stream->Stat(&stat,STATFLAG_NONAME))||!stat.cbSize.QuadPart||stat.cbSize.QuadPart>(2u<<20)-33||FAILED(GetHGlobalFromStream(stream.Get(),&mem)))return {};
@@ -94,22 +133,35 @@ static wstring capture(){
 #ifdef MUISLINK_TEST
     Gdiplus::Bitmap image(640,360,PixelFormat24bppRGB);
     {Gdiplus::Graphics g(&image);g.Clear(Gdiplus::Color(22,74,105));Gdiplus::SolidBrush brush(Gdiplus::Color(97,225,180));g.FillRectangle(&brush,static_cast<int>(GetTickCount64()/8%540),130,100,100);}
-    return encodeJpeg(image);
+    return encodeJpeg(image,grabPreset.quality);
 #else
-    const int sw=GetSystemMetrics(SM_CXSCREEN),sh=GetSystemMetrics(SM_CYSCREEN);if(sw<2||sh<2)return {};
-    const double scale=std::min({1.0,1600.0/sw,1000.0/sh});const int w=std::max(2,static_cast<int>(sw*scale)&~1),h=std::max(2,static_cast<int>(sh*scale)&~1);
+    const RECT bounds=grabScreen.bounds;
+    const int sw=grabScreen.width(),sh=grabScreen.height();
+    if(grabLayout!=screens()||grabTicket!=generation.load())return {};
+    const double scale=std::min({1.0,double(grabPreset.width)/sw,double(grabPreset.height)/sh});const int w=std::max(2,static_cast<int>(sw*scale)&~1),h=std::max(2,static_cast<int>(sh*scale)&~1);
     HDC src=GetDC(nullptr);if(!src)return {};HDC dest=CreateCompatibleDC(src);HBITMAP bmp=CreateCompatibleBitmap(src,w,h);wstring data;
     if(dest&&bmp){
         auto old=SelectObject(dest,bmp);SetStretchBltMode(dest,HALFTONE);SetBrushOrgEx(dest,0,0,nullptr);
-        BOOL ok=StretchBlt(dest,0,0,w,h,src,0,0,sw,sh,SRCCOPY|CAPTUREBLT);
+        BOOL ok=old&&old!=HGDI_ERROR&&StretchBlt(dest,0,0,w,h,src,bounds.left,bounds.top,sw,sh,SRCCOPY|CAPTUREBLT);
         CURSORINFO cur{sizeof(CURSORINFO)};
-        if(ok&&GetCursorInfo(&cur)&&(cur.flags&CURSOR_SHOWING)){
+        if(ok&&GetCursorInfo(&cur)&&(cur.flags&CURSOR_SHOWING)&&PtInRect(&bounds,cur.ptScreenPos)){
+            cur.ptScreenPos.x-=bounds.left;cur.ptScreenPos.y-=bounds.top;
             ICONINFO icon{};if(GetIconInfo(cur.hCursor,&icon)){
                 DrawIconEx(dest,MulDiv(cur.ptScreenPos.x-static_cast<int>(icon.xHotspot),w,sw),MulDiv(cur.ptScreenPos.y-static_cast<int>(icon.yHotspot),h,sh),cur.hCursor,MulDiv(GetSystemMetrics(SM_CXCURSOR),w,sw),MulDiv(GetSystemMetrics(SM_CYCURSOR),h,sh),0,nullptr,DI_NORMAL);
                 if(icon.hbmColor)DeleteObject(icon.hbmColor);if(icon.hbmMask)DeleteObject(icon.hbmMask);
             }
         }
-        SelectObject(dest,old);if(ok){Gdiplus::Bitmap image(bmp,nullptr);data=encodeJpeg(image);}
+        if(old&&old!=HGDI_ERROR)SelectObject(dest,old);
+        if(ok&&grabTicket==generation.load()){
+            Gdiplus::Bitmap image(bmp,nullptr);
+            data=encodeJpeg(image,grabPreset.quality);
+            if(data.empty()&&grabTicket==generation.load()){
+                const int rw=std::max(2,w/2),rh=std::max(2,h/2);
+                Gdiplus::Bitmap reduced(rw,rh,PixelFormat24bppRGB);
+                {Gdiplus::Graphics g(&reduced);ok=g.DrawImage(&image,0,0,rw,rh)==Gdiplus::Ok;}
+                if(ok)data=encodeJpeg(reduced,48);
+            }
+        }
     }
     if(bmp)DeleteObject(bmp);if(dest)DeleteDC(dest);ReleaseDC(nullptr,src);return data;
 #endif
@@ -149,7 +201,13 @@ static void input(const wstring& msg){
         }
     }else if(msg.starts_with(L"p:")){
         int x=0,y=0,b=0;if(swscanf_s(msg.c_str(),L"p:%d:%d:%d",&x,&y,&b)!=3||x<0||y<0||x>65535||y>65535||b<0||b>5)return;
-        INPUT i{};i.type=INPUT_MOUSE;i.mi.dx=x;i.mi.dy=y;i.mi.dwFlags=MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE;batch.push_back(i);
+        RECT desktop=selected.bounds;
+        for(const auto& s:approved)UnionRect(&desktop,&desktop,&s.bounds);
+        INPUT i{};i.type=INPUT_MOUSE;
+        i.mi.dx=absoluteAxis(x,selected.bounds.left,selected.width(),desktop.left,desktop.right-desktop.left);
+        i.mi.dy=absoluteAxis(y,selected.bounds.top,selected.height(),desktop.top,desktop.bottom-desktop.top);
+        if(i.mi.dx<0||i.mi.dy<0){stopNow();return;}
+        i.mi.dwFlags=MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE|MOUSEEVENTF_VIRTUALDESK;batch.push_back(i);
         auto click=[&](DWORD f,DWORD data=0){INPUT button{};button.type=INPUT_MOUSE;button.mi.dwFlags=f;button.mi.mouseData=data;batch.push_back(button);};
         if(b==1){click(MOUSEEVENTF_LEFTDOWN);leftHeld=true;}if(b==2&&leftHeld){click(MOUSEEVENTF_LEFTUP);leftHeld=false;}
         if(b==3){click(MOUSEEVENTF_RIGHTDOWN);click(MOUSEEVENTF_RIGHTUP);}if(b>=4)click(MOUSEEVENTF_WHEEL,static_cast<DWORD>(b==4?WHEEL_DELTA:-WHEEL_DELTA));
@@ -173,10 +231,22 @@ static void input(const wstring& msg){
 }
 static void receive(const wstring& msg){
     if(msg==L"stop"){revoke();return;}
+    if(saveOp&&msg==L"save:cancel:"+saveUrl){finishSave();return;}
     if(msg==L"request:view"||msg==L"request:control"){PostMessageW(win,WM_APP+1,msg==L"request:control",static_cast<LPARAM>(generation));return;}
     if(!sharing)return;
-    if(msg==L"capture"){
-        if(grabbing){grabRequested=true;return;}
+    if(!control&&msg.starts_with(L"audio:")){audioCommand(msg);return;}
+    if(approved!=screens()){stopNow();return;}
+    if(!control&&msg.starts_with(L"record:")){
+        const auto key=L"record:"+std::to_wstring(generation.load());
+        if(msg==key+L":off")markRecording(false);
+        if(msg==key+L":on"){if(stripReady())markRecording(true);else cancelRecording();}
+        if(sound)paintSound();
+        return;
+    }
+    if(msg==L"capture"||msg==L"capture:speed"||msg==L"capture:detail"){
+        if(grabbing){grabRequested=true;pendingCapture=msg;return;}
+        grabScreen=selected;grabLayout=approved;
+        grabPreset=msg==L"capture:speed"?speed:msg==L"capture:detail"?detail:balanced;
         if(!grabWork)grabWork=CreateThreadpoolWork(grabFrame,nullptr,nullptr);
         if(!grabWork){revoke();tell(L"failed");return;}
         lastGrab=GetTickCount64();grabTicket=generation.load();grabbing=true;
@@ -190,6 +260,10 @@ static HRESULT setupPage(HRESULT hr,ICoreWebView2Controller* c){
     ComPtr<ICoreWebView2Settings> settings;page->get_Settings(&settings);settings->put_AreDefaultContextMenusEnabled(FALSE);settings->put_AreDevToolsEnabled(FALSE);settings->put_IsStatusBarEnabled(FALSE);settings->put_IsZoomControlEnabled(FALSE);settings->put_AreHostObjectsAllowed(FALSE);
     ComPtr<ICoreWebView2Settings3> s3;if(SUCCEEDED(settings.As(&s3)))s3->put_AreBrowserAcceleratorKeysEnabled(FALSE);
     EventRegistrationToken token{};
+    ComPtr<ICoreWebView2_4> downloads;
+    if(FAILED(page.As(&downloads))||FAILED(downloads->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>(onDownload).Get(),&token))){
+        fail(L"Update the Microsoft Edge WebView2 Runtime to support safe downloads.");return S_OK;
+    }
     page->add_PermissionRequested(Callback<ICoreWebView2PermissionRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2PermissionRequestedEventArgs* a)->HRESULT{
         LPWSTR u=nullptr;COREWEBVIEW2_PERMISSION_KIND kind{};a->get_Uri(&u);a->get_PermissionKind(&kind);
         const bool allow=u&&wcscmp(u,home)==0&&kind==COREWEBVIEW2_PERMISSION_KIND_LOOPBACK_NETWORK;
@@ -217,9 +291,13 @@ static HRESULT setupPage(HRESULT hr,ICoreWebView2Controller* c){
 static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
     case WM_GETMINMAXINFO:{auto info=reinterpret_cast<MINMAXINFO*>(l);info->ptMinTrackSize={360,460};return 0;}
-    case WM_SIZE:if(w!=SIZE_MINIMIZED)sizePage();return 0;
+    case WM_SIZE:if(w!=SIZE_MINIMIZED)sizePage();else {stopSound();cancelRecording();}return 0;
+    case WM_SHOWWINDOW:if(!w){stopSound();cancelRecording();}break;
+    case WM_APP+5:approveSound(static_cast<unsigned>(w));return 0;
+    case WM_APP+4:if(sharing&&w==generation.load())stopNow();return 0;
     case WM_DPICHANGED:{const auto r=reinterpret_cast<RECT*>(l);SetWindowPos(h,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);return 0;}
     case WM_APP+1:if(static_cast<unsigned>(l)==generation)consent(w!=0);return 0;
+    case WM_APP+3:showSave(static_cast<unsigned>(w));return 0;
     case WM_APP+2:{
         if(!grabbing)return 0;
         // Worker posts only after encoding. Synchronize before reusing the single slot.
@@ -227,20 +305,28 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         wstring data;data.swap(grabResult);
         const bool again=grabRequested;grabRequested=false;
         if(sharing&&grabTicket==generation.load()){
+            if(approved!=screens()){stopNow();return 0;}
             if(data.empty()){revoke();tell(L"failed");return 0;}
             tell(L"frame:"+data);
         }
-        if(sharing&&again)receive(L"capture");
+        if(sharing&&again)receive(pendingCapture);
         return 0;
     }
     case WM_HOTKEY:if(w==1)stopNow();return 0;
-    case WM_TIMER:if(sharing&&GetTickCount64()-lastGrab>12000)stopNow();return 0;
+    case WM_DISPLAYCHANGE:if(sharing||prompting)stopNow();return 0;
+    case WM_TIMER:
+        if(w==2){if(saveOp)finishSave(L"failed");return 0;}
+        if(sharing&&(GetTickCount64()-lastGrab>12000||approved!=screens()))stopNow();
+        else if(recording&&!stripReady())cancelRecording();
+        if(sound&&(!stripReady()||GetTickCount64()-soundPull>2000))stopSound();
+        return 0;
     case WM_ENDSESSION:if(w)revoke();return 0;
     case WM_DESTROY:revoke();if(controller)controller->Close();page.Reset();controller.Reset();env.Reset();PostQuitMessage(0);return 0;
     }return DefWindowProcW(h,msg,w,l);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if(!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)&&
+       !AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(),DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))return 1;
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
     Gdiplus::GdiplusStartupInput gdip;ULONG_PTR gdToken{};if(Gdiplus::GdiplusStartup(&gdToken,&gdip,nullptr)!=Gdiplus::Ok)return 1;
     WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=proc;wc.lpszClassName=L"MUISLinkMain";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=GetSysColorBrush(COLOR_WINDOW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(102));if(!wc.hIcon)wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);RegisterClassW(&wc);

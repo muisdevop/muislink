@@ -1,0 +1,17 @@
+# Changelog
+
+## v0.3.0 development prerelease
+
+See [verification results](VERIFICATION.md) for local, synthetic and emulator test coverage. Physical-device testing remains outstanding.
+
+- Added persistent, browser-first administration with bootstrap, connection settings, optional Pingtern monitoring and AppCDN configuration. Routine setup does not require editing `.env`; see [ADMIN.md](ADMIN.md) and [COOLIFY.md](COOLIFY.md).
+- Added host selection of one display and negotiated Speed, Balanced and Detail quality presets.
+- Added local, unverified contacts and advisory manual update checks; neither contacts nor updates grant access or install software. See [CONTACTS.md](CONTACTS.md) and [UPDATES.md](UPDATES.md).
+- Added separately accepted, one-at-a-time file exchange up to 10 MiB in view-only sessions. Android document selection expires after two minutes, and saving a received copy disconnects first. See [TRANSFERS.md](TRANSFERS.md).
+- Added separately approved Windows system-output audio in view-only sessions and silent, separately approved Windows preview-only recording. Recording has no save path. See [AUDIO.md](AUDIO.md) and [RECORDING.md](RECORDING.md).
+
+Optional features require compatible peers. Android remains viewer-only; fresh host consent remains required. Real devices, providers, deployment, interoperability and competitive performance need further verification. See [FEATURE_MATRIX.md](FEATURE_MATRIX.md) and [COMPETITIVE_SCORECARD.md](COMPETITIVE_SCORECARD.md).
+
+## v0.2.0 development prerelease
+
+Historical synthetic, local and Android emulator evidence and its limitations are retained in [VERIFICATION.md](VERIFICATION.md). The recorded Android emulator session lasted 75.675 seconds; it does not establish physical-device or long-session reliability.

@@ -1,5 +1,15 @@
 # MUISLink • attended remote support
 
+## v0.3.0 changes
+
+This section supersedes conflicting v0.2.0 scope statements below; those sections preserve historical design and evidence. The application remains attended, with one Windows host and one Windows or Android viewer. Android cannot host. The Windows user chooses one display before native approval; changing it requires a fresh session. View-only rejects remote input. Compatible peers may exchange chat and explicit text; file exchange is limited to live view-only sessions, one file up to 10 MiB at a time, with recipient acceptance and separate save. Android document selection expires after two minutes, and saving a received document disconnects first. See [transfers](TRANSFERS.md).
+
+Speed, Balanced and Detail presets target maximum capture dimensions of 1024×640, 1600×1000 and 2560×1600. They are negotiated with a compatible host; their impact on delivered quality and latency remains to be measured. Audio requires separate host consent in view-only, captures the default Windows output mix and can be revoked. Windows viewer recording is view-only, separately approved, silent and preview-only, bounded to approximately 60 seconds or 10 MiB. See [audio](AUDIO.md) and [recording](RECORDING.md).
+
+Persistent storage enables browser administration and one-time bootstrap; connection, Pingtern and AppCDN settings are managed in the browser. Manual update checks are advisory and do not install releases. The `/v1` protocol and existing encrypted packet kinds remain; optional features negotiate version 1 and unsupported peers do not gain them. Older Reach and MUISLink clients require compatibility testing against the v0.3.0 server; an old Reach server rejects the newer origin. See [administration](ADMIN.md), [deployment](COOLIFY.md), [updates](UPDATES.md) and [contacts](CONTACTS.md).
+
+[Verification](VERIFICATION.md) covers v0.3.0 synthetic and emulator scenarios alongside historical results. Physical-device behavior and a competitive lead remain unverified. See the [scorecard](COMPETITIVE_SCORECARD.md).
+
 ## Decision and scope
 
 The v0.2.0 development prerelease lets a person at a Windows PC explicitly share their primary display with a second Windows PC or Android phone. Both clients use the WebRTC implementation already installed with WebView2 or Android System WebView. The Windows host uses native capture and input. A Go service pairs clients, supplies optional ICE servers and forwards encrypted signaling and remote input throughout the session. It also forwards encrypted JPEG frames while WebRTC video is unavailable or disabled. This keeps the first build independent of a public cloud account.

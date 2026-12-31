@@ -43,6 +43,8 @@
     stage.classList.toggle('panning', pan);
     for (const [id, active] of [['pan',pan], ['drag',armed], ['direct',direct]]) $(id).setAttribute('aria-pressed', active);
     $('direct').textContent = direct ? 'Direct' : 'Trackpad';
+    $('direct').setAttribute('aria-label',direct ? 'Direct touch, switch to Trackpad' : 'Trackpad, switch to Direct touch');
+    $('speed').setAttribute('aria-valuetext',`${$('speed').value} times`);
     $('speed').disabled = direct;
     draw(g);
   }
@@ -51,6 +53,19 @@
     if (!clip && (u < 0 || u > 1 || v < 0 || v > 1)) return false;
     x = clamp(u, 0, 1); y = clamp(v, 0, 1);
     return true;
+  }
+  // A pinch or manual pan may leave the old target outside the viewport.
+  // Start the next relative action at the nearest visible point, without
+  // moving the remote mouse during the local zoom or pan itself.
+  function visibleTarget(g) {
+    if (direct || zoom === 1) return;
+    const axis = (v, offset, size, viewport) => {
+      const pos = offset + (v-.5)*size*zoom;
+      if (Math.abs(pos) <= viewport/2) return v;
+      const edge = Math.max(0, viewport/2-16);
+      return clamp(.5+(clamp(pos,-edge,edge)-offset)/(size*zoom),0,1);
+    };
+    x = axis(x,tx,g.w,g.r.width); y = axis(y,ty,g.h,g.r.height);
   }
   function send(b) {
     if (!live() || !session.control || (b !== 2 && !allowed())) return;
@@ -87,6 +102,7 @@
       // Pointer events arrive separately. One sample can temporarily stretch a parallel swipe.
       const ax = p.a.x - s.a.x, ay = p.a.y - s.a.y;
       const bx = p.b.x - s.b.x, by = p.b.y - s.b.y;
+      if (s.canTap && (Math.hypot(p.a.x-s.first.x,p.a.y-s.first.y) >= 4 || Math.hypot(bx,by) >= 4)) s.canTap = false;
       const both = Math.min(Math.hypot(ax,ay), Math.hypot(bx,by)) >= 4;
       const parallel = ax*bx + ay*by > 0 && ay*by > 0;
       const spread = Math.abs(p.d - s.d);
@@ -132,17 +148,25 @@
     points.set(e.pointerId,p);
     try { stage.setPointerCapture(e.pointerId); } catch { /* Synthetic events have no active pointer. */ }
     if (points.size > 1) {
+      const first = gesture;
+      const canTap = first?.kind === 'tap' && !first.drifted && first.touch && e.pointerType === 'touch' &&
+        !armed && allowed() && performance.now() - first.time <= 160 &&
+        (!direct || (Math.abs(p.x-tx) <= g.w*zoom/2 && Math.abs(p.y-ty) <= g.h*zoom/2));
       clearTimeout(timer); discardMove(); armed = false;
       if (held) button(2);
-      if (points.size !== 2 || !gesture || gesture.mouse) gesture = null;
-      else { const a = pair(); gesture = {...a, kind:'pair', last:a.y, zoom, tx, ty}; }
+      if (points.size !== 2 || !first || first.mouse || first.kind === 'lift') gesture = null;
+      else {
+        const a = pair();
+        gesture = {...a, kind:'pair', last:a.y, zoom, tx, ty, canTap, time:first.time, first};
+      }
       render(g); return;
     }
     if (pan) { gesture = {kind:'pan', mouse}; return; }
     if (!allowed()) { gesture = {kind:'view', mouse}; return; }
     local = !mouse;
+    if (local) visibleTarget(g);
     if ((mouse || direct) && !position(p,g)) { gesture = {kind:'outside', mouse}; return; }
-    gesture = {...p, kind:mouse ? 'drag' : 'tap', mouse, time:performance.now()};
+    gesture = {...p, kind:mouse ? 'drag' : 'tap', mouse, touch:e.pointerType === 'touch', time:performance.now()};
     if (mouse) { armed = false; button(1); render(g); }
     else if (!armed) {
       timer = setTimeout(() => {
@@ -164,12 +188,19 @@
     points.set(e.pointerId,p);
     if (!s) return;
     if (points.size === 2) { multi(g,ending); return; }
+    if (s.kind === 'lift') {
+      if (Math.hypot(p.x-s.x,p.y-s.y) >= 4) gesture = null;
+      return;
+    }
     let dx = p.x-prev.x, dy = p.y-prev.y;
     if (s.kind === 'pan') { tx += dx; ty += dy; render(g); return; }
     if (!allowed() || !['tap','drag','move'].includes(s.kind)) return;
     if (s.kind === 'tap') {
       dx = p.x-s.x; dy = p.y-s.y;
-      if (Math.hypot(dx,dy) < 7) return;
+      // Keep all displacement from touchdown, including fractional samples.
+      const distance = Math.hypot(dx,dy);
+      if (distance >= 4) s.drifted = true;
+      if (distance < (direct ? 7 : 4)) return;
       clearTimeout(timer);
       s.kind = armed ? 'drag' : 'move';
       if (armed) button(1);
@@ -194,9 +225,17 @@
   stage.onpointerup = e => {
     if (!points.has(e.pointerId)) return;
     clearTimeout(timer); update(e,true);
-    const s = gesture; gesture = null; points.delete(e.pointerId);
+    const s = gesture, firstUp = points.keys().next().value === e.pointerId;
+    gesture = null; points.delete(e.pointerId);
     if (held) button(2);
-    else if (s?.kind === 'tap' && !armed && allowed() && performance.now()-s.time < 550) click();
+    else if (s?.kind === 'tap' && !armed && allowed()) {
+      // An overloaded event loop can deliver pointerup before the hold timer.
+      if (performance.now()-s.time >= 550) button(3); else click();
+    } else if (s?.kind === 'pair' && s.canTap && allowed()) {
+      // Wait for both releases so a late cancellation or swipe vetoes the click.
+      const origin = firstUp ? s.b : s.first;
+      gesture = {kind:'lift', x:origin.x, y:origin.y, time:s.time};
+    } else if (s?.kind === 'lift' && allowed() && performance.now()-s.time <= 320) button(3);
     armed = false; render();
   };
   stage.onpointercancel = stage.onlostpointercapture = e => { if (points.has(e.pointerId)) cancel(); };
@@ -208,8 +247,9 @@
   };
   function command(fn) {
     return () => {
-      if (!allowed() || !bounds() || points.size || pan) return;
-      local = true; fn(); render();
+      const g = bounds();
+      if (!allowed() || !g || points.size || pan) return;
+      local = true; visibleTarget(g); fn(); render();
     };
   }
   $('left').onclick = command(click);
@@ -218,12 +258,20 @@
   document.querySelectorAll('[data-wheel]').forEach(el => el.onclick = command(() => button(+el.dataset.wheel)));
   $('drag').onclick = command(() => { armed = !armed; });
   $('direct').onclick = () => { if (allowed()) { cancel(); direct = !direct; render(); } };
-  $('speed').oninput = () => { $('speedValue').value = `${$('speed').value}×`; };
+  $('speed').oninput = () => {
+    $('speedValue').value = `${$('speed').value}×`;
+    $('speed').setAttribute('aria-valuetext',`${$('speed').value} times`);
+  };
   $('pan').onclick = () => { cancel(); pan = !pan; render(); };
   function magnify(factor) {
     if (!bounds()) return;
     cancel(); const old = zoom; zoom = clamp(old * factor,1,6);
-    tx *= zoom/old; ty *= zoom/old; render();
+    const g = bounds();
+    if (local && allowed() && !direct && !pan && g) {
+      // Keep the trackpad target under the same visible pixel while zooming.
+      tx += (x-.5)*g.w*(old-zoom); ty += (y-.5)*g.h*(old-zoom);
+    } else { tx *= zoom/old; ty *= zoom/old; }
+    render(g);
   }
   $('zoomIn').onclick = () => magnify(1.5);
   $('zoomOut').onclick = () => magnify(1/1.5);
@@ -239,8 +287,17 @@
   window.addEventListener('pagehide',cancel);
   document.addEventListener('visibilitychange',() => { if (document.hidden) cancel(); else render(); });
   new ResizeObserver(() => { if (live()) cancel(); }).observe(stage);
-  video.addEventListener('resize', () => render());
-  new MutationObserver(() => render()).observe($('loading'),{attributes:true,attributeFilter:['hidden']});
+  // A route switch or new frame geometry invalidates active touch coordinates.
+  // Repeated writes of loading.hidden=true occur on every frame.
+  video.addEventListener('resize', () => { if (!video.hidden && live()) cancel(); });
+  const geometryObserver = new MutationObserver(records => {
+    if (!live()) return;
+    if (records.some(r => r.oldValue !== r.target.getAttribute(r.attributeName))) cancel();
+  });
+  for (const el of [video,still,$('loading')]) {
+    geometryObserver.observe(el,{attributes:true,attributeOldValue:true,
+      attributeFilter:el === still ? ['width','height'] : ['hidden']});
+  }
   function stop() {
     cancel(); session = null; local = pan = false; zoom = 1; tx = ty = 0; x = y = .5;
     help(false); render();

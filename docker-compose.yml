@@ -1,5 +1,5 @@
-# MUISLink backend for Coolify or another trusted TLS reverse proxy.
-# Keep this service on a private network. See COOLIFY.md.
+# Coolify deployment behind an isolated HTTPS reverse proxy.
+# Configure MUISLink from /admin after deployment.
 services:
   muislink:
     build:
@@ -9,18 +9,23 @@ services:
     expose:
       - "8787"
     environment:
-      MUISLINK_PRIVATE_PROXY: "${MUISLINK_PRIVATE_PROXY:-0}"
+      MUISLINK_PRIVATE_PROXY: "${MUISLINK_PRIVATE_PROXY:-1}"
+      MUISLINK_DATA_DIR: /data
       MUISLINK_STUN: "${MUISLINK_STUN:-}"
       MUISLINK_TURN: "${MUISLINK_TURN:-}"
       MUISLINK_TURN_SECRET: "${MUISLINK_TURN_SECRET:-}"
+      MUISLINK_ADMIN_TOKEN: "${MUISLINK_ADMIN_TOKEN:-}"
+    volumes:
+      - muislink-data:/data
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Health check and non-root user are inherited from the Dockerfile.
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+volumes:
+  muislink-data:

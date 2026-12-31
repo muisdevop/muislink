@@ -31,11 +31,13 @@ type registration struct {
 	Room string `json:"room"`
 }
 type room struct {
+	ice          iceConfig
 	paired, done chan struct{}
 	queue        [2]chan []byte
 	joined       bool // guarded by hub.mu
 }
 type hub struct {
+	admin                     *dashboard
 	mu                        sync.Mutex
 	rooms                     map[string]*room
 	wait, lifetime            time.Duration
@@ -68,6 +70,7 @@ func (h *hub) reserve(reg registration) (*room, int, string) {
 			return nil, 0, "capacity"
 		}
 		r = &room{paired: make(chan struct{}), done: make(chan struct{}), queue: [2]chan []byte{make(chan []byte, 3), make(chan []byte, 3)}}
+		r.ice = iceConfig{h.stun, h.turn, h.secret, h.lifetime}
 		h.rooms[reg.Room] = r
 		return r, 0, ""
 	case "join":
@@ -81,15 +84,37 @@ func (h *hub) reserve(reg registration) (*room, int, string) {
 		return nil, 0, "invalid"
 	}
 }
-func (h *hub) remove(id string, r *room) {
+
+// Only the first termination wins. Never log peer-supplied close text or errors.
+func (h *hub) remove(id string, r *room, category string) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.rooms[id] == r {
-		delete(h.rooms, id)
-		close(r.done)
+	if h.rooms[id] != r {
+		h.mu.Unlock()
+		return
 	}
+	delete(h.rooms, id)
+	category = disconnectCategory(category)
+	if h.admin != nil {
+		h.admin.disconnects[category]++
+	}
+	close(r.done)
+	h.mu.Unlock()
+	log.Print("disconnect=", category)
 }
+
+type iceConfig struct {
+	stun, turn []string
+	secret     string
+	lifetime   time.Duration
+}
+
 func (h *hub) iceServers() []map[string]any {
+	h.mu.Lock()
+	cfg := iceConfig{h.stun, h.turn, h.secret, h.lifetime}
+	h.mu.Unlock()
+	return cfg.iceServers()
+}
+func (h iceConfig) iceServers() []map[string]any {
 	out := make([]map[string]any, 0, 2)
 	if len(h.stun) > 0 {
 		out = append(out, map[string]any{"urls": h.stun})
@@ -152,24 +177,33 @@ func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
 		fail(c, reason)
 		return
 	}
-	defer h.remove(reg.Room, r)
+	end := func(category string) { h.remove(reg.Room, r, category) }
 	if side == 0 && send(c, map[string]string{"op": "ready"}) != nil {
+		end("write_failed")
 		return
 	}
 	c.SetReadLimit(maxPacket)
 	life, stop := context.WithCancel(req.Context())
 	defer stop()
-	disconnected := make(chan struct{})
 	go func() {
-		defer close(disconnected)
 		for {
 			t, data, e := c.Read(life)
-			if e != nil || t != websocket.MessageBinary || len(data) < 33 || data[0] < 1 || data[0] > 4 {
+			if e != nil {
+				if websocket.CloseStatus(e) == websocket.StatusNormalClosure {
+					end("normal_close")
+				} else {
+					end("read_failed")
+				}
+				return
+			}
+			if t != websocket.MessageBinary || len(data) < 33 || data[0] < 1 || data[0] > 4 {
+				end("invalid_packet")
 				return
 			}
 			select {
 			case <-r.paired:
 			default:
+				end("premature_packet")
 				return
 			}
 			select {
@@ -179,25 +213,12 @@ func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
 			case <-r.done:
 				return
 			case <-time.After(8 * time.Second):
+				end("queue_timeout")
 				return
 			}
 		}
 	}()
-	select {
-	case <-r.paired:
-	case <-r.done:
-		return
-	case <-disconnected:
-		return
-	case <-time.After(h.wait):
-		fail(c, "expired")
-		return
-	}
-	if send(c, map[string]any{"op": "paired", "ice": h.iceServers()}) != nil {
-		return
-	}
-	expiry := time.NewTimer(h.lifetime)
-	defer expiry.Stop()
+	// Cover idle invitations too, without resetting the invitation deadline.
 	// Ping waits for Read to process a pong. Keep draining the bounded
 	// relay queue during that round trip, with only one ping in flight.
 	go func() {
@@ -212,32 +233,66 @@ func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
 				err := c.Ping(ctx)
 				cancel()
 				if err != nil {
-					stop()
+					end("ping_failed")
 					return
 				}
 			}
 		}
 	}()
+	select {
+	case <-r.paired:
+	case <-r.done:
+		return
+	case <-time.After(h.wait):
+		end("invite_expired")
+		fail(c, "expired")
+		return
+	}
+	select {
+	case <-r.done:
+		return
+	default:
+	}
+	if send(c, map[string]any{"op": "paired", "ice": r.ice.iceServers()}) != nil {
+		end("write_failed")
+		return
+	}
+	expiry := time.NewTimer(h.lifetime)
+	defer expiry.Stop()
 	for {
 		select {
 		case data := <-r.queue[side]:
+			select {
+			case <-r.done:
+				return
+			default:
+			}
 			if write(c, websocket.MessageBinary, data) != nil {
+				end("write_failed")
 				return
 			}
+			if h.admin != nil {
+				h.admin.packets.Add(1)
+				h.admin.bytes.Add(uint64(len(data)))
+			}
 		case <-expiry.C:
+			end("session_expired")
 			fail(c, "expired")
-			return
-		case <-disconnected:
 			return
 		case <-r.done:
 			return
 		case <-life.Done():
+			end("canceled")
 			return
 		}
 	}
 }
 func (h *hub) routes() http.Handler {
 	mux := http.NewServeMux()
+	h.registerUpdates(mux)
+	if h.admin != nil {
+		mux.HandleFunc("/admin", h.serveAdmin)
+	}
 	mux.HandleFunc("GET /v1", h.socket)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -292,11 +347,25 @@ func main() {
 		log.Print("Private proxy mode: restrict cleartext listener access to the trusted TLS proxy")
 	}
 	h := newHub()
+	h.admin, err = newDashboard(os.Getenv("MUISLINK_ADMIN_TOKEN"), *cert != "", os.Getenv("MUISLINK_PRIVATE_PROXY") == "1")
+	if err != nil {
+		log.Fatal(err)
+	}
 	h.stun = urls("STUN", "stun:")
 	h.turn = urls("TURN", "turn:", "turns:")
 	h.secret = setting("TURN_SECRET")
 	if len(h.turn) > 0 && len(h.secret) < 24 {
 		log.Fatal("Configure MUISLINK_TURN_SECRET with at least 24 characters")
+	}
+	if dir := os.Getenv("MUISLINK_DATA_DIR"); dir != "" {
+		code, err := h.openAdmin(dir, *cert != "", os.Getenv("MUISLINK_PRIVATE_PROXY") == "1")
+		if err != nil {
+			log.Fatal("Cannot initialize private administration storage. Check directory permissions, settings and HTTPS.")
+		}
+		h.admin.store.monitor.configure(h.admin.store.cfg.Ping)
+		if code != "" {
+			log.Print("Private first-run setup code (valid 15 minutes): ", code)
+		}
 	}
 	srv := &http.Server{Addr: *addr, Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(os.Stderr, "HTTP: ", 0)}
 	log.Printf("MUISLink backend ready on port %s (TLS=%t, TURN=%t)", strings.Split(*addr, ":")[len(strings.Split(*addr, ":"))-1], *cert != "", len(h.turn) > 0)

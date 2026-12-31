@@ -4,24 +4,37 @@
 
 [![CI](https://github.com/muisdevop/muislink/actions/workflows/ci.yml/badge.svg)](https://github.com/muisdevop/muislink/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/github/downloads/muisdevop/muislink/total)](https://github.com/muisdevop/muislink/releases)
 
-Lightweight, attended remote desktop for Windows and Android. Share a Windows desktop, approve a connection and control it from another PC or Android phone. MUISLink uses WebRTC for video with encrypted WebSocket fallback. In v0.2.0, all remote input travels through the server over an encrypted WebSocket.
+Lightweight, attended remote desktop for Windows and Android. MUISLink v0.3.0 shares one approved Windows display with one Windows or Android viewer. Video uses WebRTC with encrypted WebSocket fallback; remote input uses the ordered encrypted WebSocket in either route. Android is viewer-only.
 
-**[Download v0.2.0](https://github.com/muisdevop/muislink/releases/tag/v0.2.0)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+## v0.3.0 development prerelease
 
-## v0.2.0 development prerelease
+Windows and Android builds passed local synthetic and emulator testing. Physical-device validation remains outstanding. See [feature matrix](FEATURE_MATRIX.md), [changelog](CHANGELOG.md), and [competitive scorecard](COMPETITIVE_SCORECARD.md). No measured competitive lead has been established.
 
-The Android API 37 emulator sustained 75.675 seconds of viewing with 87 sampled image changes and successful touch and keyboard input afterward. See [verification evidence](VERIFICATION.md). Physical-device responsiveness, sustained network frame rates and the cause of the reported disconnect around one minute remain unverified. See the [feature matrix and release checks](FEATURE_MATRIX.md) for gaps against AnyDesk, UltraViewer and RustDesk. Full competitor parity remains in development.
+- The Windows host selects one display before native approval when multiple displays are present. A new session and approval are needed to change the shared display. The viewer can select Speed, Balanced or Detail quality; a compatible host must negotiate the setting. Actual delivery depends on devices and network.
+- View-only blocks remote input. Compatible peers can exchange chat and explicitly shared text. One file at a time, up to 10 MiB, can be offered and accepted in either direction only in view-only sessions; saving is a separate action. See [file exchange](TRANSFERS.md).
+- Android selects an outgoing document before connecting; selection expires after two minutes and is cleared on session end or failed connection. To save a received file, Android disconnects first and opens the document picker. Provider and lifecycle behavior needs physical-device testing.
+- System audio is off by default and requires a separate host approval for each request in a live view-only session. It captures the Windows default output mix, not a microphone endpoint; calls and notifications in that mix may be audible. Either party can stop it. See [audio](AUDIO.md).
+- Windows-to-Windows view-only recording requires host approval per clip and provides local preview only, without audio or a save path. Clips end with the session and are limited to approximately 60 seconds or 10 MiB. See [recording](RECORDING.md).
+- [Local contacts](CONTACTS.md) are unverified reminders, stored only in the local WebView profile; they neither store invites nor grant access. Manual [update checks](UPDATES.md) are advisory and do not download or install updates.
+
+For self-hosting, the supplied Compose deployment provides browser-first administration at `/admin`, including connection settings, Pingtern monitoring and AppCDN credentials, without routine `.env` editing. Follow [administration](ADMIN.md) and [Coolify setup](COOLIFY.md) for persistent storage, protected bootstrap, TLS and network restrictions. Configure an external Pingtern HTTP check for `/healthz`; an optional push heartbeat is configured in the dashboard. AppCDN settings enable manual update checks and do not publish releases.
+
+**[Download v0.3.0](https://github.com/muisdevop/muislink/releases/tag/v0.3.0)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+
+## Session verification
+
+The Android API 37 emulator sustained 75.745 seconds of viewing with 91 sampled image changes and successful touch and keyboard input afterward. See [verification evidence](VERIFICATION.md). Physical-device responsiveness, sustained network frame rates and the cause of the reported disconnect around one minute remain unverified. See the [feature matrix and release checks](FEATURE_MATRIX.md) for gaps against AnyDesk, UltraViewer and RustDesk. Full competitor parity remains in development.
 
 **Operators must redeploy the backend** to get the separate WebSocket heartbeat loop. Drain sessions first because restarting invalidates active invites and sessions. Check `/healthz`, then pair with a new invite. Updating clients alone leaves the old server behavior in place.
 
-## v0.2.0 downloads
+## v0.3.0 downloads
 
 | Component | Platform | Download |
 | --- | --- | --- |
-| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLink.exe) |
-| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLinkViewer.apk) |
-| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLinkServer.exe) |
-| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLink-0.2.0-windows-android.zip) |
+| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.3.0/MUISLink.exe) |
+| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.3.0/MUISLinkViewer.apk) |
+| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.3.0/MUISLinkServer.exe) |
+| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.3.0/MUISLink-0.3.0-windows-android.zip) |
 | Containerized backend | Linux | [Coolify deployment guide](COOLIFY.md) |
 
 > **Development prerelease.** Windows executables are unsigned and Android uses a development signature. Use trusted test devices and restricted networks. Review the [verification report](VERIFICATION.md) before deployment.
@@ -30,7 +43,7 @@ The Windows client requires Edge WebView2. Android uses the system WebView. The 
 
 ## Upgrading from Reach v0.1.0
 
-Upgrade the server first. MUISLink Server accepts both client generations. The old server rejects the new client origin. Android installs as a separate application. Previous server addresses are ignored. Relay preferences remain available under Settings. The backend exposes a JSON health check and a WebSocket endpoint. It has no browser dashboard.
+Upgrade the server first. MUISLink Server accepts both client generations. The old server rejects the new client origin. Android installs as a separate application. Previous server addresses are ignored. Relay preferences remain available under Settings. The backend exposes a JSON health check and a WebSocket endpoint. The v0.3.0 candidate also supports a browser administration dashboard when persistent storage is configured.
 
 ## Features
 
@@ -47,7 +60,7 @@ Both release clients automatically connect to the hosted MUISLink service. A tru
 
 1. Open MUISLink on the Windows host and select **Share this PC** then **Create invite**.
 2. Share the one-time code privately. Open MUISLink on another Windows PC or Android phone and enter the code under **Connect**. Select **Request access**.
-3. Close sensitive windows. Approve viewing or control on the host and confirm the Windows prompt. The primary display is visible to the viewer.
+3. Close sensitive windows. Approve viewing or control on the host, choose one display if prompted, and confirm the Windows prompt. Only the approved display is shared.
 4. Use **Stop sharing** or press **Ctrl+Alt+End** on the host to disconnect. A new session requires fresh consent.
 
 ## Using MUISLink on a phone
@@ -78,8 +91,8 @@ Default WebRTC uses local ICE candidates. To add STUN and coturn, configure `MUI
 
 - A random 20-character invite is a bearer secret. Share it privately with a known person. No account identity is verified. The host must authorize each session. Invites expire after five minutes. Paired connections expire after two hours.
 - The server sees endpoints, room digests, packet types, timing and size. Browser Web Crypto protects signaling, remote input and relayed frames. WebRTC carries encrypted video only. The candidate sends all mouse, keyboard and shortcut events through one ordered WebSocket queue (kind 3). This prevents a delayed mouse press from arriving after its release when video switches routes. The extra server hop can increase input latency even with direct video. Direct connectivity can disclose network information to the peer. Review this design before sensitive production use.
-- The server keeps rooms in memory. It limits concurrent sockets, packet size and idle time. There is no administrator login, per-tenant quota or public abuse protection. Restrict access before turning on paid TURN service. A backend restart ends all sessions. Lost media falls back to relay. A lost signaling connection requires fresh consent.
-- Windows capture uses GDI+ and scales the primary desktop to fit 1600 by 1000. JPEG relay and canvas-based WebRTC favor a small executable. Hardware H.264, DXGI, audio, multiple monitors, unattended access and file transfer are outside this build. Standard-user control can fail on elevated programs, secure desktops and protected content. Remote input includes touch, pointer, scrolling, text and selected special keys.
+- The server keeps rooms in memory. It limits concurrent sockets, packet size and idle time. Browser administration is available with persistent storage; per-tenant quotas and comprehensive public abuse protection are not provided. Restrict access before turning on paid TURN service. A backend restart ends all sessions. Lost media falls back to relay. A lost signaling connection requires fresh consent.
+- Windows capture uses GDI+ and shares one host-selected display. Speed, Balanced and Detail presets cap capture at 1024×640, 1600×1000 and 2560×1600 respectively. JPEG relay and canvas-based WebRTC favor a small executable. Hardware H.264, DXGI, unattended access and Android hosting are outside this candidate. Standard-user control can fail on elevated programs, secure desktops and protected content. Remote input includes touch, pointer, scrolling, text and selected special keys.
 - Windows requires 64-bit Windows 10/11 with the Microsoft Edge WebView2 Runtime installed. Keep system WebViews updated. The EXEs are unsigned. Do not distribute the development keystore, passwords, test binaries or `.work` directory.
 
 ## Build on Windows

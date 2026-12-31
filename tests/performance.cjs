@@ -38,7 +38,7 @@ const owner={host:true,ws:{bufferedAmount:0},queued:0,send(k){if(k===2)sent++},r
  ids.length=0;let release;hold=new Promise(resolve=>release=resolve);
  const viewer=new Route({...owner,host:false},[],true);const first=viewer.frame(new Uint8Array(1));
  for(let i=2;i<=100;i++)viewer.frame(new Uint8Array(i));
- release();await first;assert.equal(ids.at(-1),100);assert.ok(ids.length<=2);assert.equal(decode,2);
+ release();await first;assert.deepEqual(ids,[100]);assert.equal(decode,2);
  hold=new Promise(resolve=>release=resolve);const pending=viewer.frame(new Uint8Array(101));viewer.frame(new Uint8Array(102));viewer.close();release();await pending;
  assert.equal(ids.at(-1),100);assert.equal(decode,3);assert.equal(closed,decode);
  console.log('PASS relay pressure, recovery, latest pending frame, close and bitmap disposal');

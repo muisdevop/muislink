@@ -22,7 +22,7 @@ def setup():
 
 def bundle():
     def read(name):return (ROOT/'client'/name).read_text('utf-8')
-    page=read('index.html').replace('/*STYLE*/',read('style.css')+chr(10)+read('communication.css')+chr(10)+read('diagnostics.css')).replace('/*WIRE*/',read('wire.js')).replace('/*APP*/',read('media.js')+'\n'+read('shortcuts.js')+chr(10)+read('app.js')+'\n'+read('pointer.js')+chr(10)+read('communication.js')+chr(10)+read('diagnostics.js'))
+    page=read('index.html').replace('/*STYLE*/',read('style.css')+chr(10)+read('communication.css')+chr(10)+read('diagnostics.css')+chr(10)+read('transfers.css')+chr(10)+read('updates.css')+chr(10)+read('recording.css')+chr(10)+read('audio.css')+chr(10)+read('contacts.css')).replace('/*WIRE*/',read('wire.js')).replace('/*APP*/',read('media.js')+'\n'+read('shortcuts.js')+chr(10)+read('app.js')+'\n'+read('pointer.js')+chr(10)+read('communication.js')+chr(10)+read('diagnostics.js')+chr(10)+read('transfers.js')+chr(10)+read('android-files.js')+chr(10)+read('updates.js')+chr(10)+read('recording.js')+chr(10)+read('audio.js')+chr(10)+read('contacts.js'))
     folder=WORK/'assets';folder.mkdir(exist_ok=True)
     (folder/'index.html').write_text(page,encoding='utf-8',newline='\n')
 

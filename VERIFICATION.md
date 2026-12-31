@@ -1,4 +1,31 @@
-# MUISLink v0.2.0 development build
+# MUISLink v0.3.0 development build
+
+Verified on 31 December 2026 using Windows x64, Edge, WebView2 and a disposable Android API 37 emulator.
+
+## Current artifacts
+
+| Artifact | Bytes | Evidence |
+|---|---:|---|
+| MUISLink.exe | 411,648 | Windows x64 release client |
+| MUISLinkServer.exe | 8,534,528 | Windows signaling and relay server |
+| MUISLinkViewer.apk | 57,942 | Development signature verified using APK v2 and v3 |
+
+## Current verification
+
+1. `tests/media-performance.cjs` measured simulated relay recovery of 1,435 ms in three runs, down from 8,050 ms. This is a scheduling benchmark. Physical input-to-display latency remains unmeasured.
+2. `tests/reliability.cjs` verified a 90-second invitation wait through a simulated 60-second idle proxy followed by a 130-second session. All 637 synthetic frames arrived with 43 authenticated heartbeats each way and zero idle drops.
+3. `tests/native.cjs` verified Windows WebRTC, view-only rejection, approved synthetic pointer and keyboard delivery, and termination.
+4. `tests/android.ps1 -Sustained` verified 75.745 seconds of encrypted relay viewing with 91 sampled position changes. Touch and keyboard reached the isolated input sink. Screen-awake flags cleared on disconnect and the disposable emulator was removed.
+5. `tests/integrated-features.cjs` passed eleven combined checks including three quality presets, a verified 70,001-byte synthetic transfer, consent and revocation for audio and recording, contact persistence, simulated updates and cleanup.
+6. `tests/transfers.cjs` and `tests/android-files.cjs` verified empty and 10 MiB synthetic files, integrity, expiry, explicit approval, cancellation and stale callbacks. File exchange currently requires view-only sessions.
+7. `tests/recording-layout.cjs` passed eight host and viewer layouts using actual browser pointer hit testing. Recording provides a bounded in-memory preview for supported view-only Windows sessions.
+8. `tests/admin-browser.cjs` passed three consecutive runs covering setup, login, persistent settings, masking, mobile layout and logout. `tests/compose-admin.ps1` verified restricted storage, container recreation, proxy enforcement and unpublished ports.
+9. Pingtern and AppCDN integration tests used simulated providers. Live credentials, delivery and production configuration have not been verified. Update checks do not install applications.
+10. Mobile precision fixtures reached all 36 simulated targets within two host pixels. Audio tests used generated samples. Physical monitors, document dialogs, sound devices, phone accuracy and real-network performance remain unverified.
+
+The Windows executables are unsigned and the APK uses a development key. Upgrade the backend before clients. The browser administration wizard is documented in [ADMIN.md](ADMIN.md). Competitive results remain inconclusive under the [100-point scorecard](COMPETITIVE_SCORECARD.md).
+
+## Historical v0.2.0 development build
 
 Verified on 31 December 2026 on Windows 11 x64 using Microsoft Edge, WebView2 and a disposable Android API 37 emulator. Windows and Android client sizes exclude the installed system WebView runtimes.
 

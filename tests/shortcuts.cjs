@@ -27,6 +27,11 @@ const names=['Ctrl+C','Ctrl+V','Ctrl+X','Ctrl+A','Ctrl+Z','Ctrl+Y','Ctrl+F','Arr
     const buttons=page.locator('#remoteShortcuts button');
     assert.equal(await buttons.count(),names.length);
     assert.ok(await buttons.first().evaluate(b=>b===document.activeElement&&getComputedStyle(b).outlineStyle!=='none'));
+    await page.keyboard.press('End');
+    assert.ok(await buttons.last().evaluate(b=>b===document.activeElement&&b.getBoundingClientRect().right<=innerWidth));
+    await page.keyboard.press('ArrowLeft');
+    assert.ok(await buttons.nth(names.length-2).evaluate(b=>b===document.activeElement));
+    await page.keyboard.press('Home');
     await page.keyboard.press('Space');await page.keyboard.press('Escape');
     assert.ok(await toggle.evaluate(b=>b===document.activeElement&&b.getAttribute('aria-expanded')==='false'));
     await toggle.tap();

@@ -9,9 +9,9 @@ const address='127.0.0.1:18893',origin='https://muislink.invalid';
 const read=name=>readFileSync(path.join(base,'client',name),'utf8').replace(/\r\n/g,'\n');
 const join=names=>names.split(' ').map(read).join('\n');
 const html=read('index.html')
- .replace('/*STYLE*/',()=>join('style.css communication.css diagnostics.css'))
+ .replace('/*STYLE*/',()=>join('style.css communication.css diagnostics.css transfers.css updates.css recording.css audio.css contacts.css'))
  .replace('/*WIRE*/',()=>read('wire.js'))
- .replace('/*APP*/',()=>join('media.js shortcuts.js app.js pointer.js communication.js diagnostics.js'));
+ .replace('/*APP*/',()=>join('media.js shortcuts.js app.js pointer.js communication.js diagnostics.js transfers.js android-files.js updates.js recording.js audio.js contacts.js'));
 const errors=[],packets=new Map();
 async function client(browser,host){
  const ctx=await browser.newContext({viewport:host?{width:980,height:760}:{width:390,height:820}});
@@ -32,12 +32,12 @@ async function client(browser,host){
   };
   window.copies=[];Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>copies.push(text)}});
   if(!host)return;
-  window.audit=[];let callback,i=0;
+  window.audit=[];const listeners=new Set();let i=0;
   const canvas=document.createElement('canvas');canvas.width=640;canvas.height=360;
   const g=canvas.getContext('2d');
-  window.chrome.webview={addEventListener:(_,fn)=>{callback=fn;},postMessage:m=>{
-   const emit=data=>setTimeout(()=>callback({data}),2);
-   if(m==='capture'){
+  window.chrome.webview={addEventListener:(_,fn)=>{listeners.add(fn);},removeEventListener:(_,fn)=>listeners.delete(fn),postMessage:m=>{
+   const emit=data=>setTimeout(()=>listeners.forEach(fn=>fn({data})),2);
+   if(['capture','capture:speed','capture:detail'].includes(m)){
     g.fillStyle='#135478';g.fillRect(0,0,640,360);g.fillStyle='#fc5';g.fillRect(++i%500,80,100,100);
     return emit('frame:'+canvas.toDataURL('image/jpeg').split(',')[1]);
    }

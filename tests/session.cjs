@@ -13,9 +13,9 @@ async function client(browser,host){
  await cdp.send('Browser.setPermission',{permission:{name:'loopback-network'},setting:'granted',origin:'https://muislink.invalid',browserContextId:targetInfo.browserContextId});
  await p.route('https://muislink.invalid/**',r=>r.fulfill({path:path.join(base,'.work','assets','index.html'),contentType:'text/html; charset=utf-8'}));
  if(host)await p.addInitScript(()=>{
-   window.audit=[];let callback;const c=document.createElement('canvas');c.width=640;c.height=360;const g=c.getContext('2d');let i=0;
-   window.chrome.webview={addEventListener:(name,fn)=>{callback=fn;},postMessage:m=>{
-     const emit=data=>setTimeout(()=>callback({data}),2);
+   window.audit=[];const listeners=new Set();const c=document.createElement('canvas');c.width=640;c.height=360;const g=c.getContext('2d');let i=0;
+   window.chrome.webview={addEventListener:(name,fn)=>{listeners.add(fn);},removeEventListener:(_,fn)=>listeners.delete(fn),postMessage:m=>{
+     const emit=data=>setTimeout(()=>listeners.forEach(fn=>fn({data})),2);
      if(m==='capture'){g.fillStyle='#134863';g.fillRect(0,0,640,360);g.fillStyle='#72e4bd';g.fillRect(++i%500,120,120,120);emit('frame:'+c.toDataURL('image/jpeg').split(',')[1]);return;}
      if(m.startsWith('request:'))emit('allow:'+m.slice(8));window.audit.push(m);
    }};

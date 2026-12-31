@@ -1,0 +1,6 @@
+#systemAudio,#denyAudio{min-height:42px;border-radius:12px;padding:8px 14px;font-weight:600;white-space:normal}
+#waiting #systemAudio,#waiting #denyAudio{display:block;margin:10px auto;background:#e2f6f1;color:#104842}
+#waiting #denyAudio{background:#fff1ef;color:#942f28}
+#pointerBar #systemAudio{white-space:nowrap;flex:none}
+#waiting #systemAudio[data-live=true],#pointerBar #systemAudio[data-live=true]{background:#932f28;color:white}
+#systemAudio[hidden],#denyAudio[hidden]{display:none!important}

@@ -16,7 +16,7 @@ $('save').onclick=()=>{
 };
 function wait(title,txt){$('waitTitle').textContent=title;$('waitText').textContent=txt;}
 function stop(reason='Session ended.',error=false){
-  const s=current;if(!s)return;if(!s.host)window.MUISLinkPointer?.stop();window.MUISLinkShortcuts?.stop();window.MUISLinkCommunication?.stop();window.MUISLinkDiagnostics?.stop();current=null;window.muislinkActive=false;
+  const s=current;if(!s)return;if(!s.host)window.MUISLinkPointer?.stop();window.MUISLinkShortcuts?.stop();window.MUISLinkCommunication?.stop();window.MUISLinkTransfers?.stop();window.MUISLinkRecording?.stop();window.MUISLinkAudio?.stop();window.MUISLinkDiagnostics?.stop();current=null;window.muislinkActive=false;
   if(s.host)bridge.postMessage('stop');
   clearInterval(s.watch);clearTimeout(s.grab);s.media?.close();s.ws?.close();s.code='';s.crypto=null;
   $('invite').textContent=$('code').value=$('ime').value='';$('copyLabel').textContent='Copy';
@@ -32,7 +32,7 @@ $('copyBtn').onclick=async()=>{
   try{await navigator.clipboard.writeText(t);$('copyLabel').textContent='Copied';}
   catch{const r=document.createRange();r.selectNodeContents($('invite'));getSelection().removeAllRanges();getSelection().addRange(r);notice('Invite selected. Press Ctrl+C to copy.');}
 };
-function request(mode){const s=current;if(s?.state!=='ask'||!s.host)return;s.state='consent';s.requested=mode;$('approval').hidden=true;wait('Confirm on this PC','Review the Windows prompt to start sharing your primary display.');bridge.postMessage('request:'+mode);}
+function request(mode){const s=current;if(s?.state!=='ask'||!s.host)return;s.state='consent';s.requested=mode;$('approval').hidden=true;wait('Confirm on this PC','Choose a display if prompted, then confirm sharing in Windows.');bridge.postMessage('request:'+mode);}
 $('viewOnly').onclick=()=>request('view');$('control').onclick=()=>request('control');
 const errors={busy:'This invite is already in use.',invalid:'Invalid request.',expired:'The invite or session expired.',unavailable:'Invite not found or already in use. Ask for a new code.',capacity:'The server is busy. Try again shortly.'};
 class Session {
@@ -77,13 +77,16 @@ class Session {
     this.last=Date.now();
     if(kind===1&&this.state==='paired'){
       if(this.host&&m.op==='hello'){
-        this.fallback=this.fallback||m.relay===true;this.state='ask';wait('Someone wants to connect','Only approve if you know who has your invite. The viewer will see everything on your primary screen.');$('approval').hidden=false;$('cancel').textContent='Decline';return;
+        this.fallback=this.fallback||m.relay===true;this.state='ask';wait('Someone wants to connect','Only approve if you know who has your invite. The viewer will see everything on the display you approve.');$('approval').hidden=false;$('cancel').textContent='Decline';return;
       }
       if(!this.host&&m.op==='deny'){stop('The host declined your request.');return;}
       if(!this.host&&m.op==='allow'&&['control','view'].includes(m.mode)){this.fallback=this.fallback||m.relay===true;this.live(m.mode);return;}
     }
     if(this.state!=='live')throw Error();
     if(kind===1&&window.MUISLinkCommunication?.receive(this,m))return;
+    if(kind===1&&window.MUISLinkTransfers?.receive(this,m))return;
+    if(kind===1&&window.MUISLinkRecording?.receive(this,m))return;
+    if(kind===1&&window.MUISLinkAudio?.receive(this,m))return;
     if(kind===1)await this.media.signal(m);
     if(kind===2&&!this.host)window.MUISLinkDiagnostics?.frame(m.byteLength);
     if(kind===2&&!this.host)this.media.frame(m).catch(()=>this.fail('Screen frame interrupted.'));
@@ -95,17 +98,17 @@ class Session {
       this.send(1,{op:'allow',mode,relay:this.fallback});$('cancel').textContent='Stop sharing';
       wait('Sharing this screen','');this.route('Relay');this.capture();
     }else{
-      $('home').hidden=true;$('remote').hidden=false;$('keys').hidden=!this.control;$('access').textContent=this.control?'In control':'View only';this.route('Relay');window.MUISLinkPointer?.start();$('stage').focus();
+      $('home').hidden=true;$('remote').hidden=false;$('keys').hidden=!this.control;$('access').textContent=this.control?'In control':'View only';this.route('Relay');window.MUISLinkPointer?.start();this.media.setPreset($('quality').value);$('stage').focus();
     }
     window.MUISLinkShortcuts?.start(this);
-    window.MUISLinkCommunication?.start(this);
+    window.MUISLinkCommunication?.start(this);window.MUISLinkTransfers?.start(this);window.MUISLinkRecording?.start(this);window.MUISLinkAudio?.start(this);
     window.MUISLinkDiagnostics?.start(this);
   }
   route(text){
     if(this.host)$('waitText').textContent=(this.control?'Mouse and keyboard enabled':'Viewing only')+' · '+text+'. Press Ctrl+Alt+End to stop.';
     else $('route').textContent=text;
   }
-  capture(){if(current===this&&this.state==='live'){this.captureStarted=performance.now();bridge.postMessage('capture');}}
+  capture(){if(current===this&&this.state==='live'){this.captureStarted=performance.now();bridge.postMessage(this.media.preset==='balanced'?'capture':'capture:'+this.media.preset);}}
   async frame(base64){
     const binary=atob(base64),bytes=new Uint8Array(binary.length);
     for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
@@ -148,3 +151,5 @@ document.addEventListener('keydown',e=>{
   const k={Backspace:8,Tab:9,Enter:13,Escape:27,PageUp:33,PageDown:34,End:35,Home:36,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Delete:46}[e.key];
   if(k){e.preventDefault();input({t:'k',k});}else if([...e.key].length===1){e.preventDefault();input({t:'t',s:e.key});}
 });
+
+$('quality').onchange=e=>{if(current?.state==='live'&&!current.host)current.media.setPreset(e.target.value);};

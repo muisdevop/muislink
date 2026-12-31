@@ -1,6 +1,19 @@
 # MUISLink feature matrix and release checks
 
-**31 December 2026 · v0.2.0 development prerelease**
+**31 December 2026 · v0.3.0 development prerelease**
+
+The v0.3.0 source observations below supersede conflicting v0.2.0 and historical entries. They are not evidence of real-device verification or publication. The dated v0.2.0 results in [VERIFICATION.md](VERIFICATION.md) remain historical. No measured competitive lead is established; the [scorecard](COMPETITIVE_SCORECARD.md) is a proposed measurement protocol.
+
+| Area | Current behavior and limits | Further evidence needed |
+|---|---|---|
+| Display and quality | Host selects one display before approval; Speed, Balanced and Detail negotiate with compatible peers. | Real multi-monitor, mixed-DPI, removal and quality measurements. |
+| Files | One accepted file up to 10 MiB at a time, in view-only sessions. Android selects before connecting; selection expires after two minutes; saving disconnects first. [Guide](TRANSFERS.md) | Real pickers, providers, disk errors and both directions. |
+| Audio | Separate host consent for Windows default output audio in view-only; no microphone endpoint. [Guide](AUDIO.md) | Real hardware, dialogs, latency and revocation. |
+| Recording | Separately approved Windows view-only local preview, silent, approximately 60 seconds or 10 MiB; no save. [Guide](RECORDING.md) | Real codecs, native visibility and revoke. |
+| Contacts | Local, unverified reminders; no stored invite or automatic connection. [Guide](CONTACTS.md) | Native persistence and device usability. |
+| Administration | Persistent browser setup, ICE, Pingtern and AppCDN settings; manual update checks are advisory. [Admin](ADMIN.md), [updates](UPDATES.md) | Real proxy, storage recovery, monitoring and provider integration. |
+
+The following v0.2.0 candidate table and gap descriptions are retained as historical evidence and do not describe current capabilities.
 
 The table below preserves the **v0.1.2 comparison** for reference. The following changes supersede its baseline entries. They are source observations (C). The Android API 37 emulator sustained 75.675 seconds of viewing with 87 sampled image changes and successful touch and keyboard input afterward. See [verification evidence](VERIFICATION.md). Physical-device input, delivered network FPS, action-to-display latency and long-session reliability remain unverified. Acceptance targets are proposals.
 

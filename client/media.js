@@ -8,12 +8,16 @@ class MediaRoute {
     if(this.host)this.canvas.width=this.canvas.height=1;
     this.ctx=this.canvas.getContext('2d',{alpha:false});this.video=document.getElementById('video');
     this.lastFrame=-Infinity;this.relayMs=50;this.pending=null;
+    this.preset='balanced';this.floorMs=50;this.routeGeneration=0;
+    this.lastPaint=null;this.skipped=false;
     this.busy=false;this.nextTry=0;this.serial=0;this.epoch=0;
     this.timer=setInterval(()=>this.monitor(),500);
   }
   setRoute(on) {
     if(this.dead||this.rtcLive===on)return;
     this.rtcLive=on;this.owner.route(on?'WebRTC':'Relay');
+    if(!this.host){this.routeGeneration++;this.pending=null;this.skipped=false;}
+    else if(!on){this.lastFrame=-Infinity;this.relayMs=this.floorMs;}
     if(!this.host){this.video.hidden=!on;this.canvas.hidden=on;this.owner.send(1,{op:'route',on});}
   }
   monitor(){
@@ -26,7 +30,22 @@ class MediaRoute {
       this.offer().catch(()=>this.reset());
     }
   }
-  captureDelay(){return this.rtcLive?1000/30:this.relayMs;}
+  setPreset(name){
+    if(this.dead||this.owner.state!=='live'||!['speed','balanced','detail'].includes(name))return false;
+    const changed=this.preset!==name;
+    this.preset=name;
+    if(!this.host){
+      if(!this.asked){this.asked=true;this.owner.send(1,{op:'qualityQuery',version:1});}
+      else if(changed&&this.supported)this.owner.send(1,{op:'quality',version:1,name});
+    }else{
+      const previous=this.floorMs;
+      this.floorMs=name==='speed'?34:name==='detail'?80:50;
+      this.relayMs=this.relayMs===previous?this.floorMs:Math.max(this.floorMs,this.relayMs);
+      if(this.stream)this.stream.getVideoTracks()[0].contentHint=name==='speed'?'motion':'detail';
+    }
+    return true;
+  }
+  captureDelay(){return this.rtcLive?1000/(this.preset==='detail'?20:30):this.relayMs;}
   relay(data){
     const now=performance.now();
     // Drop before encryption so authenticated packet counters stay contiguous.
@@ -35,7 +54,8 @@ class MediaRoute {
     }
     if(now-this.lastFrame<this.relayMs-2)return;
     this.owner.send(2,data);this.lastFrame=now;
-    this.relayMs=Math.max(50,this.relayMs-10);
+    // Recover proportionally only after a successful admission to the send queue.
+    this.relayMs=Math.max(this.floorMs,Math.floor(this.relayMs*0.75));
   }
   async frame(data){
     if(this.dead||(!this.host&&this.rtcLive))return;
@@ -49,10 +69,18 @@ class MediaRoute {
     try{
       do{
         this.pending=null;
+        const generation=this.routeGeneration;
         const image=await createImageBitmap(new Blob([data],{type:'image/jpeg'}));
         try{
           if(this.dead||(!this.host&&this.rtcLive))return;
           if(image.width>4096||image.height>4096)throw Error('Frame too large');
+          // Never repaint a previous relay interval. Skip at most one consecutive
+          // superseded bitmap so continuous arrivals cannot starve presentation.
+          if(generation!==this.routeGeneration){data=this.pending;continue;}
+          if(!this.host&&this.pending&&!this.skipped&&(this.lastPaint===null||performance.now()-this.lastPaint<100)){
+            this.skipped=true;data=this.pending;continue;
+          }
+          this.skipped=false;this.lastPaint=performance.now();
           if(this.canvas.width!==image.width||this.canvas.height!==image.height){this.canvas.width=image.width;this.canvas.height=image.height;}
           this.ctx.drawImage(image,0,0);
           if(!this.host)document.getElementById('loading').hidden=true;
@@ -76,7 +104,7 @@ class MediaRoute {
     pc.onconnectionstatechange=()=>{if(this.pc!==pc)return;if(['failed','disconnected','closed'].includes(pc.connectionState)){this.setRoute(false);if(this.host)this.nextTry=Math.min(this.nextTry,Date.now()+1800);}};
     // Video only. Without a data channel, legacy viewers also use kind 3.
     if(this.host){
-      this.stream=this.canvas.captureStream(30);const track=this.stream.getVideoTracks()[0];track.contentHint='detail';pc.addTrack(track,this.stream);
+      this.stream=this.canvas.captureStream(30);const track=this.stream.getVideoTracks()[0];track.contentHint=this.preset==='speed'?'motion':'detail';pc.addTrack(track,this.stream);
     }else{
       pc.ontrack=e=>{
         if(this.pc!==pc||e.track.kind!=='video')return;
@@ -105,7 +133,17 @@ class MediaRoute {
     const pc=this.create(this.epoch+1);await this.describe(pc,await pc.createOffer());
   }
   async signal(m){
-    if(this.dead||this.relayOnly)return;
+    if(this.dead)return;
+    if(m.version===1&&this.owner.state==='live'){
+      if(this.host&&m.op==='qualityQuery'&&!this.advertised){
+        this.advertised=true;this.owner.send(1,{op:'qualityReady',version:1});return;
+      }
+      if(!this.host&&m.op==='qualityReady'&&this.asked&&!this.supported){
+        this.supported=true;this.owner.send(1,{op:'quality',version:1,name:this.preset});return;
+      }
+      if(this.host&&m.op==='quality'&&this.advertised){this.setPreset(m.name);return;}
+    }
+    if(this.relayOnly)return;
     if(m.op==='route'&&this.host){this.lastProbe=Date.now();this.setRoute(m.on===true);return;}
     if(!Number.isSafeInteger(m.epoch)||m.epoch<1)return;
     try{
