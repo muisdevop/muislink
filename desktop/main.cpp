@@ -7,6 +7,7 @@
 #include <gdiplus.h>
 #include <wrl.h>
 #include <algorithm>
+#include <atomic>
 #include <string>
 #include <vector>
 #include <cwchar>
@@ -21,7 +22,13 @@ static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> page;
 static bool sharing=false,control=false,leftHeld=false,prompting=false;
 static ULONGLONG lastGrab=0;
-static unsigned generation=0;
+static std::atomic<unsigned> generation{0};
+static bool grabRequested=false;
+// Only the UI thread submits work. Keep one slot occupied until it consumes the result.
+static PTP_WORK grabWork{};
+static bool grabbing=false;
+static unsigned grabTicket=0;
+static wstring grabResult;
 static void tell(const wstring& s){if(page)page->PostWebMessageAsString(s.c_str());}
 static void releaseMouse(){
 #ifndef MUISLINK_TEST
@@ -30,7 +37,7 @@ static void releaseMouse(){
     leftHeld=false;
 }
 static void revoke(){
-    ++generation;sharing=control=false;releaseMouse();
+    ++generation;grabRequested=false;sharing=control=false;releaseMouse();
     UnregisterHotKey(win,1);KillTimer(win,1);
     if(banner){DestroyWindow(banner);banner=nullptr;}
 }
@@ -49,7 +56,7 @@ static LRESULT CALLBACK bannerProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 static void consent(bool allowInput){
     if(sharing||prompting)return;
-    auto ticket=generation;prompting=true;
+    auto ticket=generation.load();prompting=true;
 #ifdef MUISLINK_TEST
     const int result=IDYES;
 #else
@@ -107,11 +114,40 @@ static wstring capture(){
     if(bmp)DeleteObject(bmp);if(dest)DeleteDC(dest);ReleaseDC(nullptr,src);return data;
 #endif
 }
+static void CALLBACK grabFrame(PTP_CALLBACK_INSTANCE,void*,PTP_WORK){
+    const HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+    if(SUCCEEDED(hr)){
+        try{if(grabTicket==generation.load())grabResult=capture();}catch(...){grabResult.clear();}
+        CoUninitialize();
+    }
+    PostMessageW(win,WM_APP+2,0,0);
+}
 static void input(const wstring& msg){
     if(!sharing||!control)return;
     std::vector<INPUT> batch;
     auto key=[&](WORD value,bool text){INPUT i{};i.type=INPUT_KEYBOARD;if(text){i.ki.wScan=value;i.ki.dwFlags=KEYEVENTF_UNICODE;}else{i.ki.wVk=value;if(value>=VK_PRIOR&&value<=VK_DELETE)i.ki.dwFlags=KEYEVENTF_EXTENDEDKEY;}batch.push_back(i);i.ki.dwFlags|=KEYEVENTF_KEYUP;batch.push_back(i);};
-    if(msg.starts_with(L"p:")){
+    if(msg.starts_with(L"s:")){
+        struct Shortcut{const wchar_t* message;WORD vk;bool ctrl;};
+        static constexpr Shortcut shortcuts[]={
+            {L"s:Ctrl+C",'C',true},{L"s:Ctrl+V",'V',true},{L"s:Ctrl+X",'X',true},
+            {L"s:Ctrl+A",'A',true},{L"s:Ctrl+Z",'Z',true},{L"s:Ctrl+Y",'Y',true},{L"s:Ctrl+F",'F',true},
+            {L"s:ArrowLeft",VK_LEFT,false},{L"s:ArrowUp",VK_UP,false},{L"s:ArrowDown",VK_DOWN,false},{L"s:ArrowRight",VK_RIGHT,false},
+            {L"s:Home",VK_HOME,false},{L"s:End",VK_END,false},{L"s:PageUp",VK_PRIOR,false},{L"s:PageDown",VK_NEXT,false},{L"s:Delete",VK_DELETE,false}
+        };
+        for(const auto& shortcut:shortcuts){
+            if(msg!=shortcut.message)continue;
+#ifndef MUISLINK_TEST
+            // Avoid combining a remote action with locally held keys.
+            for(int vk:{VK_SHIFT,VK_CONTROL,VK_MENU,VK_LWIN,VK_RWIN,int(shortcut.vk)})
+                if(GetAsyncKeyState(vk)&0x8000)return;
+#endif
+            INPUT ctrl{};ctrl.type=INPUT_KEYBOARD;ctrl.ki.wVk=VK_CONTROL;
+            if(shortcut.ctrl)batch.push_back(ctrl);
+            key(shortcut.vk,false);
+            if(shortcut.ctrl){ctrl.ki.dwFlags=KEYEVENTF_KEYUP;batch.push_back(ctrl);}
+            break;
+        }
+    }else if(msg.starts_with(L"p:")){
         int x=0,y=0,b=0;if(swscanf_s(msg.c_str(),L"p:%d:%d:%d",&x,&y,&b)!=3||x<0||y<0||x>65535||y>65535||b<0||b>5)return;
         INPUT i{};i.type=INPUT_MOUSE;i.mi.dx=x;i.mi.dy=y;i.mi.dwFlags=MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_MOVE;batch.push_back(i);
         auto click=[&](DWORD f,DWORD data=0){INPUT button{};button.type=INPUT_MOUSE;button.mi.dwFlags=f;button.mi.mouseData=data;batch.push_back(button);};
@@ -124,7 +160,15 @@ static void input(const wstring& msg){
 #ifdef MUISLINK_TEST
     tell(msg[0]==L'p'?L"observed:pointer":L"observed:key");
 #else
-    if(SendInput(static_cast<UINT>(batch.size()),batch.data(),sizeof(INPUT))!=batch.size()){releaseMouse();}
+    const UINT sent=SendInput(static_cast<UINT>(batch.size()),batch.data(),sizeof(INPUT));
+    if(sent!=batch.size()){
+        // Only release keys whose down events were accepted. Never replay a down event.
+        if(msg[0]==L's'&&sent){
+            if(sent==batch.size()/2)SendInput(1,&batch[sent],sizeof(INPUT));
+            if(batch.size()==4)SendInput(1,&batch.back(),sizeof(INPUT));
+        }
+        releaseMouse();
+    }
 #endif
 }
 static void receive(const wstring& msg){
@@ -132,7 +176,11 @@ static void receive(const wstring& msg){
     if(msg==L"request:view"||msg==L"request:control"){PostMessageW(win,WM_APP+1,msg==L"request:control",static_cast<LPARAM>(generation));return;}
     if(!sharing)return;
     if(msg==L"capture"){
-        lastGrab=GetTickCount64();auto data=capture();if(data.empty()){revoke();tell(L"failed");return;}tell(L"frame:"+data);
+        if(grabbing){grabRequested=true;return;}
+        if(!grabWork)grabWork=CreateThreadpoolWork(grabFrame,nullptr,nullptr);
+        if(!grabWork){revoke();tell(L"failed");return;}
+        lastGrab=GetTickCount64();grabTicket=generation.load();grabbing=true;
+        SubmitThreadpoolWork(grabWork);
     }else input(msg);
 }
 static void sizePage(){if(controller){RECT r{};GetClientRect(win,&r);controller->put_Bounds(r);}}
@@ -172,6 +220,19 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     case WM_SIZE:if(w!=SIZE_MINIMIZED)sizePage();return 0;
     case WM_DPICHANGED:{const auto r=reinterpret_cast<RECT*>(l);SetWindowPos(h,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);return 0;}
     case WM_APP+1:if(static_cast<unsigned>(l)==generation)consent(w!=0);return 0;
+    case WM_APP+2:{
+        if(!grabbing)return 0;
+        // Worker posts only after encoding. Synchronize before reusing the single slot.
+        WaitForThreadpoolWorkCallbacks(grabWork,FALSE);grabbing=false;
+        wstring data;data.swap(grabResult);
+        const bool again=grabRequested;grabRequested=false;
+        if(sharing&&grabTicket==generation.load()){
+            if(data.empty()){revoke();tell(L"failed");return 0;}
+            tell(L"frame:"+data);
+        }
+        if(sharing&&again)receive(L"capture");
+        return 0;
+    }
     case WM_HOTKEY:if(w==1)stopNow();return 0;
     case WM_TIMER:if(sharing&&GetTickCount64()-lastGrab>12000)stopNow();return 0;
     case WM_ENDSESSION:if(w)revoke();return 0;
@@ -198,5 +259,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
     }).Get());
     if(FAILED(hr))fail(L"Install the Microsoft Edge WebView2 Runtime to use MUISLink.");
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    if(grabWork){WaitForThreadpoolWorkCallbacks(grabWork,TRUE);CloseThreadpoolWork(grabWork);}
     Gdiplus::GdiplusShutdown(gdToken);CoUninitialize();return 0;
 }

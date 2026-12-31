@@ -22,7 +22,7 @@ def setup():
 
 def bundle():
     def read(name):return (ROOT/'client'/name).read_text('utf-8')
-    page=read('index.html').replace('/*STYLE*/',read('style.css')).replace('/*WIRE*/',read('wire.js')).replace('/*APP*/',read('media.js')+'\n'+read('app.js'))
+    page=read('index.html').replace('/*STYLE*/',read('style.css')+chr(10)+read('communication.css')+chr(10)+read('diagnostics.css')).replace('/*WIRE*/',read('wire.js')).replace('/*APP*/',read('media.js')+'\n'+read('shortcuts.js')+chr(10)+read('app.js')+'\n'+read('pointer.js')+chr(10)+read('communication.js')+chr(10)+read('diagnostics.js'))
     folder=WORK/'assets';folder.mkdir(exist_ok=True)
     (folder/'index.html').write_text(page,encoding='utf-8',newline='\n')
 

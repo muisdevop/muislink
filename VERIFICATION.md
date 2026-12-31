@@ -1,25 +1,39 @@
-# MUISLink 0.1.2 development build
+# MUISLink v0.2.0 development build
 
-Tested on 31 December 2026 using Windows 11 x64 and a read-only Android API 37 emulator. The download sizes exclude the operating system runtime. Windows uses installed Microsoft Edge WebView2. Android uses the system WebView.
+Verified on 31 December 2026 on Windows 11 x64 using Microsoft Edge, WebView2 and a disposable Android API 37 emulator. Windows and Android client sizes exclude the installed system WebView runtimes.
+
+## Artifacts
 
 | Artifact | Bytes | Result |
-|---|---|---|
-| MUISLink.exe | 270,848 | 264.5 KiB, x64, below the 7 MiB full-client target |
-| MUISLinkServer.exe | 7,900,672 | Separate x64 backend, localhost health response verified |
-| MUISLinkViewer.apk | 29,270 | Android v2 and v3 development signatures verified, installed and started |
+|---|---:|---|
+| MUISLink.exe | 302,592 | Windows x64, 295.5 KiB |
+| MUISLinkServer.exe | 7,901,184 | Windows x64 signaling and relay server |
+| MUISLinkViewer.apk | 37,462 | Android development signature verified using APK v2 and v3, installed and launched |
 
-## Hosted endpoint
+## Responsiveness and connection duration
 
-The release clients use the hosted WSS endpoint automatically. The integration harness verifies the requested URL and absence of the address field, then redirects only the test socket to a local backend. These session tests do not establish production TLS or public-network reliability.
+1. `tests/performance.cjs` exercises synthetic frame scheduling and congestion. A 600-frame relay-only mock workload reduced host-side JPEG decodes from 600 to zero and increased forwarded frames from 200 to 300. These counts describe a mock workload. WebRTC requests up to 30 FPS.
+2. `tests/support-session.cjs` observed 24 FPS over WebRTC and 14.8 received FPS over relay in a local synthetic 640 × 360 test. These are single-run samples. Forced-relay host statistics can be unavailable because the host skips JPEG decoding. Viewer diagnostics remain available.
+3. `tests/soak.cjs` exercised authenticated synthetic traffic for over 130 seconds. The public backend delivered 638 of 638 frames. The local backend delivered 639 of 639 frames before and after the heartbeat change. Each run received 43 authenticated heartbeats in both directions.
+4. `backend/ping_test.go` reproduced a forwarding stall when a peer delayed a WebSocket pong. The revised server forwarded frames while awaiting the response and retained the dead-peer deadline. All eight backend tests passed. The public soak exercised the existing hosted backend. Redeploy the updated backend to activate this fix.
+5. `powershell -NoProfile -File tests/android.ps1 -Sustained` verified 75.675 seconds of live Android viewing over the local encrypted relay with 87 sampled position changes. Touch and keyboard input reached the isolated Windows input sink afterward. Android KEEP_SCREEN_ON was present during viewing and cleared after the host disconnected. The release package launched and a separate test package exercised the client assets. The temporary emulator was removed.
 
-## Evidence
+No fixed one-minute session cap was found. The original reported disconnect was not reproduced. The server's paired-session limit remains two hours. Physical Android behavior, mobile network changes and the live reverse proxy's timeout configuration still require evidence.
 
-- `backend/main_test.go` checked malformed, unknown and duplicate invites, single-viewer pairing, two-way packets, timeout, peer cleanup and generation of distinct temporary TURN credentials. The release server responded on loopback and rejected an external cleartext listener.
-- `tests/wire.test.cjs` checked invite format, direction-separated keys, wrong key, changed payload and header, replay, binary round trip and length limits.
-- `tests/session.cjs` exercised the bundled UI in Edge. Decline, view-only, WebRTC, pointer and keyboard, fallback to relay, renegotiation after forced peer loss and revocation passed.
-- `tests/native.cjs` launched the Win32 test host and packaged Windows viewer. The native test host generated moving images using GDI+ and received pointer and keyboard events in an input sink. View-only mode blocked an unsolicited input packet. Windows used WebRTC with relay-only mode tested separately.
-- `tests/android.ps1` installed and started the signed Android build on API 37. A separate debug package with the same client assets ran the session checks. The emulator received frames and sent approved touch and key events over the encrypted WebSocket relay. Host stop disconnected the phone. Direct Android WebRTC was not established during that check.
+## Functional evidence
 
-## Limits of this evidence
+- `tests/wire.test.cjs` checks invite parsing, authenticated packet direction, payload integrity, replay rejection and length bounds.
+- `tests/session.cjs` checks declined access, relay viewing, control restrictions, direct WebRTC video, pointer and keyboard delivery, fallback, renegotiation and stop.
+- `tests/native.cjs` checks packaged Windows WebView2 clients, native synthetic capture, view-only rejection, approved input delivery and host termination.
+- `tests/pointer.cjs` checks trackpad and direct input, clicks, gesture cancellation, scrolling, pinch, pan, view-only restrictions and viewport sizes. Regressions cover pending movement when adding a second finger and sequential two-finger scrolling.
+- `tests/input-order.cjs` checks press and release ordering during failover, congested dragging, shortcut order and inactive or view-only guards. Input uses the ordered encrypted WebSocket channel even while WebRTC carries video. This can introduce additional network latency.
+- `tests/shortcuts.cjs` checks all 16 approved shortcuts, native allowlist consistency, malformed messages, focus and view-only restrictions.
+- `tests/communication.cjs` and `tests/support-session.cjs` verify encrypted bidirectional chat, explicit Unicode text sharing, local typing isolation, bounded messages, manual clipboard fallback and cleanup. Integration clipboard handling was simulated.
+- `tests/diagnostics.cjs` checks statistics, route changes, cleanup, keyboard access and responsive layouts.
+- `tests/android-lifecycle.cjs` checks live-viewer screen-awake conditions and lifecycle safeguards.
 
-The tests used synthetic screen content and intercepted input. They did not transmit a real desktop, approve a native sharing dialog on behalf of a user, or type into other applications. A manual test with consenting participants is still needed for live capture, DPI and cursor accuracy, system input and the emergency shortcut. No physical phone, external TURN service, carrier network, corporate proxy, production certificate or geographically distributed server was used. No production reliability percentage or latency target has been demonstrated. The Windows binaries are unsigned and the APK uses a development key.
+## Evidence limits
+
+The tests used generated screen content and intercepted input. They did not capture a user's real desktop, send system input into other applications or approve a production sharing prompt. Physical phone testing, Android direct WebRTC, measured click-to-visible-response latency, extended reliability, multiple hardware configurations, public TURN and congested mobile networks remain unverified. The Windows binaries are unsigned. Android uses a development key.
+
+See [FEATURE_MATRIX.md](FEATURE_MATRIX.md) for remaining functionality and acceptance criteria across AnyDesk, UltraViewer and RustDesk.

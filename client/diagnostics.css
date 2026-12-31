@@ -1,0 +1,13 @@
+#diagToggle{background:#234050;color:#ecf8fa;gap:5px;min-height:44px;padding:0 8px}
+#diagToggle::after{content:'';width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+#diagToggle[aria-expanded=true]::after{transform:rotate(225deg)}
+#diagToggle .diagName{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#remote #diagToggle{flex:0 1 92px;min-width:44px}
+#remote #diagToggle #route{flex:0 1 auto;color:#b3f3e6}
+#waiting #diagToggle{width:100%;margin-top:10px}
+#diagPanel{flex:none;max-height:28dvh;overflow:auto;overscroll-behavior:contain;background:#102738;color:#ecf8fa;padding:8px 12px;font-size:14px;line-height:1.4}
+#diagPanel:focus-visible{outline:3px solid #89ead5;outline-offset:-3px}
+#diagPanel dl{display:grid;margin:0;gap:4px 12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow-wrap:anywhere}
+#diagPanel dt{color:#b3f3e6}#diagPanel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:720px){#remote #diagPanel dl{grid-template-columns:repeat(3,minmax(0,1fr) minmax(0,1fr))}}
+@media(max-width:400px){#remote #diagToggle{flex-basis:72px;padding:0 4px}}

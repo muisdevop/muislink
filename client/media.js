@@ -3,10 +3,12 @@
 class MediaRoute {
   constructor(owner,ice,relayOnly) {
     this.owner=owner;this.host=owner.host;this.ice=ice;this.relayOnly=relayOnly;
-    this.pc=null;this.dc=null;this.dead=false;this.rtcLive=false;this.lastVideo=0;this.lastProbe=0;
+    this.pc=null;this.dead=false;this.rtcLive=false;this.lastVideo=0;this.lastProbe=0;
     this.canvas=document.getElementById(this.host?'source':'still');
+    if(this.host)this.canvas.width=this.canvas.height=1;
     this.ctx=this.canvas.getContext('2d',{alpha:false});this.video=document.getElementById('video');
-    this.lastFrame=0;this.busy=false;this.nextTry=0;this.serial=0;this.epoch=0;
+    this.lastFrame=-Infinity;this.relayMs=50;this.pending=null;
+    this.busy=false;this.nextTry=0;this.serial=0;this.epoch=0;
     this.timer=setInterval(()=>this.monitor(),500);
   }
   setRoute(on) {
@@ -24,28 +26,45 @@ class MediaRoute {
       this.offer().catch(()=>this.reset());
     }
   }
+  captureDelay(){return this.rtcLive?1000/30:this.relayMs;}
+  relay(data){
+    const now=performance.now();
+    // Drop before encryption so authenticated packet counters stay contiguous.
+    if(this.owner.queued>=2||this.owner.ws.bufferedAmount>=Math.min(256000,Math.max(32768,data.byteLength))){
+      this.relayMs=Math.min(400,Math.ceil(this.relayMs*1.5));return;
+    }
+    if(now-this.lastFrame<this.relayMs-2)return;
+    this.owner.send(2,data);this.lastFrame=now;
+    this.relayMs=Math.max(50,this.relayMs-10);
+  }
   async frame(data){
-    if(this.dead||this.busy)return;
+    if(this.dead||(!this.host&&this.rtcLive))return;
+    if(this.host){
+      if(!this.rtcLive)this.relay(data);
+      // Only the WebRTC source needs a local bitmap. Prime it once before offering.
+      if(this.relayOnly||(!this.stream&&this.canvas.width>1))return;
+    }
+    if(this.busy){this.pending=data;return;}
     this.busy=true;
     try{
-      const image=await createImageBitmap(new Blob([data],{type:'image/jpeg'}));
-      if(this.dead){image.close();return;}
-      if(image.width>4096||image.height>4096){image.close();throw Error('Frame too large');}
-      if(this.canvas.width!==image.width||this.canvas.height!==image.height){this.canvas.width=image.width;this.canvas.height=image.height;}
-      this.ctx.drawImage(image,0,0);image.close();
-      if(this.host){
-        const now=Date.now();
-        if(!this.rtcLive && now-this.lastFrame>=95 && this.owner.ws.bufferedAmount<400000 && this.owner.queued<3){
-          this.owner.send(2,data);this.lastFrame=now;
-        }
-      } else document.getElementById('loading').hidden=true;
-    }finally{this.busy=false;}
+      do{
+        this.pending=null;
+        const image=await createImageBitmap(new Blob([data],{type:'image/jpeg'}));
+        try{
+          if(this.dead||(!this.host&&this.rtcLive))return;
+          if(image.width>4096||image.height>4096)throw Error('Frame too large');
+          if(this.canvas.width!==image.width||this.canvas.height!==image.height){this.canvas.width=image.width;this.canvas.height=image.height;}
+          this.ctx.drawImage(image,0,0);
+          if(!this.host)document.getElementById('loading').hidden=true;
+        }finally{image.close();}
+        data=this.pending;
+      }while(data);
+    }finally{this.pending=null;this.busy=false;}
   }
   reset(){
     this.serial++;this.setRoute(false);
-    if(this.pc){this.pc.onconnectionstatechange=this.pc.ontrack=this.pc.onicecandidate=this.pc.ondatachannel=null;this.pc.close();this.pc=null;}
+    if(this.pc){this.pc.onconnectionstatechange=this.pc.ontrack=this.pc.onicecandidate=null;this.pc.close();this.pc=null;}
     if(this.stream){this.stream.getTracks().forEach(t=>t.stop());this.stream=null;}
-    this.dc=null;
     if(!this.host){this.video.srcObject=null;this.video.hidden=true;this.canvas.hidden=false;}
   }
   create(epoch){
@@ -55,16 +74,10 @@ class MediaRoute {
     this.candidates=[];this.sentSDP=false;
     pc.onicecandidate=e=>{if(!e.candidate || this.pc!==pc)return;const m={op:'ice',candidate:e.candidate.toJSON(),epoch};if(this.sentSDP)this.owner.send(1,m);else this.candidates.push(m);};
     pc.onconnectionstatechange=()=>{if(this.pc!==pc)return;if(['failed','disconnected','closed'].includes(pc.connectionState)){this.setRoute(false);if(this.host)this.nextTry=Math.min(this.nextTry,Date.now()+1800);}};
-    const bind=dc=>{
-      if(this.pc!==pc)return;this.dc=dc;
-      dc.onmessage=e=>{if(this.dead||this.pc!==pc||!this.host||typeof e.data!=='string'||e.data.length>1024)return;try{this.owner.input(JSON.parse(e.data));}catch{}};
-      dc.onclose=()=>{if(this.pc===pc)this.setRoute(false);};
-    };
+    // Video only. Without a data channel, legacy viewers also use kind 3.
     if(this.host){
-      bind(pc.createDataChannel('input',{ordered:true}));
-      this.stream=this.canvas.captureStream(15);const track=this.stream.getVideoTracks()[0];track.contentHint='detail';pc.addTrack(track,this.stream);
+      this.stream=this.canvas.captureStream(30);const track=this.stream.getVideoTracks()[0];track.contentHint='detail';pc.addTrack(track,this.stream);
     }else{
-      pc.ondatachannel=e=>bind(e.channel);
       pc.ontrack=e=>{
         if(this.pc!==pc||e.track.kind!=='video')return;
         const video=this.video;video.srcObject=new MediaStream([e.track]);video.play().catch(()=>{});
@@ -105,9 +118,10 @@ class MediaRoute {
     }catch{if(m.op!=='ice')this.reset();}
   }
   input(m){
-    if(this.dead)return;
-    if(this.rtcLive && this.dc?.readyState==='open' && this.dc.bufferedAmount<32768){try{this.dc.send(JSON.stringify(m));return;}catch{}}
+    if(this.dead||this.host||this.owner.state!=='live'||this.owner.control!==true)return;
+    // A delayed direct press must never overtake a relayed release. Session.send
+    // serializes encryption and delivery across video route changes.
     this.owner.send(3,m);
   }
-  close(){this.dead=true;clearInterval(this.timer);this.reset();this.canvas.width=this.canvas.height=1;}
+  close(){this.dead=true;this.pending=null;clearInterval(this.timer);this.reset();this.canvas.width=this.canvas.height=1;}
 }

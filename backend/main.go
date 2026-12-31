@@ -36,16 +36,21 @@ type room struct {
 	joined       bool // guarded by hub.mu
 }
 type hub struct {
-	mu             sync.Mutex
-	rooms          map[string]*room
-	wait, lifetime time.Duration
-	slots          chan struct{}
-	stun, turn     []string
-	secret         string
+	mu                        sync.Mutex
+	rooms                     map[string]*room
+	wait, lifetime            time.Duration
+	pingInterval, pongTimeout time.Duration
+	slots                     chan struct{}
+	stun, turn                []string
+	secret                    string
 }
 
 func newHub() *hub {
-	return &hub{rooms: make(map[string]*room), wait: 5 * time.Minute, lifetime: 2 * time.Hour, slots: make(chan struct{}, 128)}
+	return &hub{
+		rooms: make(map[string]*room), slots: make(chan struct{}, 128),
+		wait: 5 * time.Minute, lifetime: 2 * time.Hour,
+		pingInterval: 25 * time.Second, pongTimeout: 8 * time.Second,
+	}
 }
 func (h *hub) reserve(reg registration) (*room, int, string) {
 	h.mu.Lock()
@@ -193,19 +198,30 @@ func (h *hub) socket(w http.ResponseWriter, req *http.Request) {
 	}
 	expiry := time.NewTimer(h.lifetime)
 	defer expiry.Stop()
-	ping := time.NewTicker(25 * time.Second)
-	defer ping.Stop()
+	// Ping waits for Read to process a pong. Keep draining the bounded
+	// relay queue during that round trip, with only one ping in flight.
+	go func() {
+		ping := time.NewTicker(h.pingInterval)
+		defer ping.Stop()
+		for {
+			select {
+			case <-life.Done():
+				return
+			case <-ping.C:
+				ctx, cancel := context.WithTimeout(life, h.pongTimeout)
+				err := c.Ping(ctx)
+				cancel()
+				if err != nil {
+					stop()
+					return
+				}
+			}
+		}
+	}()
 	for {
 		select {
 		case data := <-r.queue[side]:
 			if write(c, websocket.MessageBinary, data) != nil {
-				return
-			}
-		case <-ping.C:
-			ctx, cancel := context.WithTimeout(life, 8*time.Second)
-			err := c.Ping(ctx)
-			cancel()
-			if err != nil {
 				return
 			}
 		case <-expiry.C:

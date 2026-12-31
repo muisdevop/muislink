@@ -16,7 +16,7 @@ $('save').onclick=()=>{
 };
 function wait(title,txt){$('waitTitle').textContent=title;$('waitText').textContent=txt;}
 function stop(reason='Session ended.',error=false){
-  const s=current;if(!s)return;current=null;window.muislinkActive=false;
+  const s=current;if(!s)return;if(!s.host)window.MUISLinkPointer?.stop();window.MUISLinkShortcuts?.stop();window.MUISLinkCommunication?.stop();window.MUISLinkDiagnostics?.stop();current=null;window.muislinkActive=false;
   if(s.host)bridge.postMessage('stop');
   clearInterval(s.watch);clearTimeout(s.grab);s.media?.close();s.ws?.close();s.code='';s.crypto=null;
   $('invite').textContent=$('code').value=$('ime').value='';$('copyLabel').textContent='Copy';
@@ -83,8 +83,10 @@ class Session {
       if(!this.host&&m.op==='allow'&&['control','view'].includes(m.mode)){this.fallback=this.fallback||m.relay===true;this.live(m.mode);return;}
     }
     if(this.state!=='live')throw Error();
+    if(kind===1&&window.MUISLinkCommunication?.receive(this,m))return;
     if(kind===1)await this.media.signal(m);
-    if(kind===2&&!this.host)await this.media.frame(m);
+    if(kind===2&&!this.host)window.MUISLinkDiagnostics?.frame(m.byteLength);
+    if(kind===2&&!this.host)this.media.frame(m).catch(()=>this.fail('Screen frame interrupted.'));
     if(kind===3&&this.host)this.input(m);
   }
   live(mode){
@@ -93,22 +95,26 @@ class Session {
       this.send(1,{op:'allow',mode,relay:this.fallback});$('cancel').textContent='Stop sharing';
       wait('Sharing this screen','');this.route('Relay');this.capture();
     }else{
-      $('home').hidden=true;$('remote').hidden=false;$('keys').hidden=!this.control;$('access').textContent=this.control?'In control':'View only';this.route('Relay');$('stage').focus();
+      $('home').hidden=true;$('remote').hidden=false;$('keys').hidden=!this.control;$('access').textContent=this.control?'In control':'View only';this.route('Relay');window.MUISLinkPointer?.start();$('stage').focus();
     }
+    window.MUISLinkShortcuts?.start(this);
+    window.MUISLinkCommunication?.start(this);
+    window.MUISLinkDiagnostics?.start(this);
   }
   route(text){
     if(this.host)$('waitText').textContent=(this.control?'Mouse and keyboard enabled':'Viewing only')+' · '+text+'. Press Ctrl+Alt+End to stop.';
     else $('route').textContent=text;
   }
-  capture(){if(current===this&&this.state==='live')bridge.postMessage('capture');}
+  capture(){if(current===this&&this.state==='live'){this.captureStarted=performance.now();bridge.postMessage('capture');}}
   async frame(base64){
-    const start=performance.now();const binary=atob(base64),bytes=new Uint8Array(binary.length);
+    const binary=atob(base64),bytes=new Uint8Array(binary.length);
     for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
     await this.media.frame(bytes);
-    if(current===this)this.grab=setTimeout(()=>this.capture(),Math.max(10,(this.media.rtcLive?67:108)-(performance.now()-start)));
+    if(current===this)this.grab=setTimeout(()=>this.capture(),Math.max(0,this.media.captureDelay()-(performance.now()-this.captureStarted)));
   }
   input(m){
     if(current!==this||!this.host||this.state!=='live'||!this.control||!m)return;
+    if(window.MUISLinkShortcuts?.receive(this,m))return;
     if(m.t==='p'&&[m.x,m.y].every(n=>Number.isInteger(n)&&n>=0&&n<=65535)&&Number.isInteger(m.b)&&m.b>=0&&m.b<=5)bridge.postMessage(`p:${m.x}:${m.y}:${m.b}`);
     if(m.t==='k'&&[8,9,13,27,33,34,35,36,37,38,39,40,46].includes(m.k))bridge.postMessage('k:'+m.k);
     if(m.t==='t'&&typeof m.s==='string'&&m.s.length<=128&&!/[\x00-\x1f\x7f]/.test(m.s))bridge.postMessage('t:'+m.s);
@@ -131,21 +137,6 @@ function begin(host){
 }
 $('create').onclick=()=>begin(true);$('joinPane').onsubmit=e=>{e.preventDefault();begin(false);};
 function input(m){const s=current;if(s&&!s.host&&s.state==='live'&&s.control)s.media.input(m);}
-const stage=$('stage');let pointer=null,lastPoint={x:32768,y:32768},lastMove=0;
-function coords(e,clamp=false){
-  const el=$('video').hidden?$('still'):$('video'),w=el.videoWidth||el.width,h=el.videoHeight||el.height;if(!w||w<2||!h)return;
-  const r=stage.getBoundingClientRect(),scale=Math.min(r.width/w,r.height/h);
-  const x=(e.clientX-r.left-(r.width-w*scale)/2)/(w*scale),y=(e.clientY-r.top-(r.height-h*scale)/2)/(h*scale);
-  if(!clamp&&(x<0||x>1||y<0||y>1))return;
-  const norm=n=>Math.round(Math.max(0,Math.min(1,n))*65535);return {x:norm(x),y:norm(y)};
-}
-function mouse(p,b){if(p){lastPoint=p;input({t:'p',...p,b});}}
-stage.oncontextmenu=e=>e.preventDefault();
-stage.onpointerdown=e=>{if(pointer!==null||!current?.control)return;const p=coords(e);if(!p)return;e.preventDefault();stage.focus();if(e.button===2){mouse(p,3);return;}if(e.button!==0)return;pointer=e.pointerId;stage.setPointerCapture(pointer);mouse(p,1);};
-stage.onpointermove=e=>{if(!current?.control||(pointer!==null&&e.pointerId!==pointer)||performance.now()-lastMove<24)return;lastMove=performance.now();mouse(coords(e,pointer!==null),0);};
-stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{if(pointer!==e.pointerId)return;pointer=null;mouse(coords(e,true)||lastPoint,2);};
-stage.onwheel=e=>{e.preventDefault();mouse(coords(e),e.deltaY<0?4:5);};
-$('right').onclick=()=>mouse(lastPoint,3);document.querySelectorAll('[data-wheel]').forEach(el=>el.onclick=()=>mouse(lastPoint,+el.dataset.wheel));
 document.querySelectorAll('[data-key]').forEach(el=>el.onclick=()=>input({t:'k',k:+el.dataset.key}));
 $('keyboard').onclick=()=>{$('ime').focus();};
 $('ime').oninput=e=>{if(e.isComposing)return;const s=e.target.value;e.target.value='';if(s)input({t:'t',s:s.slice(0,128)});};
@@ -153,7 +144,7 @@ $('ime').onbeforeinput=e=>{if(e.inputType==='deleteContentBackward'){e.preventDe
 document.addEventListener('keydown',e=>{
   if(!current?.control||current.host||current.state!=='live'||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
   if(e.target===$('ime')&&e.key!=='Enter')return;
-  if(e.target.tagName==='BUTTON'&&['Enter',' '].includes(e.key))return;
+  if(e.key==='Tab'||e.target.isContentEditable||(e.target!==$('ime')&&e.target.closest?.('button,select,input,textarea')))return;
   const k={Backspace:8,Tab:9,Enter:13,Escape:27,PageUp:33,PageDown:34,End:35,Home:36,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Delete:46}[e.key];
   if(k){e.preventDefault();input({t:'k',k});}else if([...e.key].length===1){e.preventDefault();input({t:'t',s:e.key});}
 });

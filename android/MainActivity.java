@@ -57,10 +57,55 @@ public final class MainActivity extends Activity {
             }
             private WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",403,"Denied",null,new ByteArrayInputStream(new byte[0]));}
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){
+                stopViewerChecks();
                 ((FrameLayout)v.getParent()).removeView(v);v.destroy();web=null;finish();return true;
             }
         });
         web.loadUrl(HOME);
+    }
+    // A connection awaiting approval must still allow normal display timeout.
+    private static final String LIVE_VIEWER =
+        "window.muislinkActive === true && !document.hidden && current?.state === 'live' && !current.host && document.getElementById('remote')?.hidden === false";
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private int generation;
+    private final Runnable checkViewer = this::checkViewer;
+    private final Runnable releaseScreen = () -> {
+        if (web != null) web.setKeepScreenOn(false);
+    };
+
+    private void checkViewer() {
+        WebView view = web;
+        if (view == null) return;
+        int token = ++generation;
+        // Retry a stalled renderer without letting an old reply renew the flag.
+        handler.postDelayed(checkViewer, 2000);
+        if (!HOME.equals(view.getUrl()) || !view.isShown()) {
+            releaseScreen.run();
+            return;
+        }
+        view.evaluateJavascript(LIVE_VIEWER, result -> {
+            if (token != generation || web != view) return;
+            handler.removeCallbacks(checkViewer);
+            handler.removeCallbacks(releaseScreen);
+            boolean live = "true".equals(result) && HOME.equals(view.getUrl()) && view.isShown();
+            view.setKeepScreenOn(live);
+            if (live) handler.postDelayed(releaseScreen, 2000);
+            handler.postDelayed(checkViewer, 500);
+        });
+    }
+    private void stopViewerChecks() {
+        generation++;
+        handler.removeCallbacks(checkViewer);
+        handler.removeCallbacks(releaseScreen);
+        releaseScreen.run();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        handler.post(checkViewer);
+    }
+    @Override protected void onPause() {
+        stopViewerChecks();
+        super.onPause();
     }
     @Override public void onBackPressed(){
         if(web==null){finish();return;}
@@ -70,5 +115,5 @@ public final class MainActivity extends Activity {
         });
     }
     @Override protected void onStop(){if(web!=null)web.evaluateJavascript("if(window.muislinkStop)window.muislinkStop()",null);super.onStop();}
-    @Override protected void onDestroy(){if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){stopViewerChecks();if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
 }

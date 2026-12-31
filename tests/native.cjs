@@ -26,7 +26,63 @@ async function desktop(port,release=false){
  const page=await connect(port);assert.equal(child.exitCode,null);return page;
 }
 let fwd=false,rev=false;
+const sustained=usePhone&&process.argv.includes('--sustained');
+async function checkAwake(expected){
+ const until=performance.now()+8000;
+ do{
+  const windows=adb('shell','dumpsys','window','windows').split(/(?=Window #\d+ Window\{)/);
+  const app=windows.find(w=>/^Window #\d+ Window\{[^\n]*app\.muislink\.viewer\.test\//.test(w)&&w.includes('mAttrs='));
+  if(app&&/\bSECURE\b/.test(app)&&/\bKEEP_SCREEN_ON\b/.test(app)===expected){console.log('PASS Android KEEP_SCREEN_ON',expected);return;}
+  await sleep(400);
+ }while(performance.now()<until);
+ throw Error('Android window flags unavailable or KEEP_SCREEN_ON did not become '+expected);
+}
+async function sustain(host,viewer){
+ await checkAwake(true);
+ const started=performance.now();let changed=0,lastChange=started,previous;
+ do{
+  const position=await viewer.evaluate(()=>{
+   if(current?.state!=='live'||current.host||document.hidden||document.getElementById('remote').hidden)throw Error('Android viewer no longer live');
+   const src=current.media.rtcLive?current.media.video:current.media.canvas;
+   if(src.hidden)return null;
+   // The native synthetic host moves a mint rectangle across a dark blue background.
+   const line=document.createElement('canvas');line.width=160;line.height=1;
+   const ctx=line.getContext('2d');ctx.drawImage(src,0,180,640,1,0,0,160,1);
+   const pixels=ctx.getImageData(0,0,160,1).data;
+   for(let i=1;i<pixels.length;i+=4)if(pixels[i]>160)return (i-1)/4;
+   return null;
+  });
+  assert.equal(await host.evaluate(()=>current?.state==='live'&&current.host),true,'Host no longer live');
+  const now=performance.now();
+  assert.ok(now-lastChange<8000,'Synthetic Android image stalled for 8s');
+  if(position!==null){
+   if(previous!==undefined&&Math.abs(position-previous)>2){lastChange=now;changed++;}
+   previous=position;
+  }
+  if(now-started>=75000)break;
+  await sleep(750);
+ }while(true);
+ assert.ok(changed>=10,'Too few distinct moving frames');
+ await checkAwake(true);
+ console.log('PASS Android live session',Math.floor(performance.now()-started),'ms, sampled position changes',changed);
+}
+function verifyDisposable(name,readName){
+ if(!/^MUISLink_[a-f0-9]{32}$/.test(name||''))throw Error('Missing or invalid MUIS_TEST_AVD from tests/android.ps1');
+ // Windows adb may emit CRCRLF. Only allow one exact identity and optional OK.
+ const lines=readName().split(/[\r\n]+/).filter(Boolean);
+ const ids=lines.filter(line=>line!=='OK');
+ if(lines.length>2||ids.length!==1||ids[0]!==name)throw Error('emulator-5580 identity mismatch or ambiguous adb reply');
+}
+if(process.argv.includes('--check-avd-guard')){
+ const name=process.env.MUIS_TEST_AVD;
+ for(const reply of [name,name+'\nOK\n',name+'\r\nOK\r\n',name+'\r\r\nOK\r\r\n','OK\r\n'+name+'\r\n'])verifyDisposable(name,()=>reply);
+ for(const reply of ['', 'OK',name+'x',name.toLowerCase(),name+'\nother',name+'\n'+name,name+'\nOK\nOK','KO\n'+name])assert.throws(()=>verifyDisposable(name,()=>reply),/identity mismatch/);
+ for(const bad of [undefined,'','Medium_Phone',name.slice(1),name.toLowerCase()])assert.throws(()=>verifyDisposable(bad,()=>bad),/invalid MUIS_TEST_AVD/);
+ console.log('PASS disposable AVD guard, 5 valid and 13 rejected fixtures');
+ process.exit(0);
+}
 async function android(){
+ verifyDisposable(process.env.MUIS_TEST_AVD,()=>adb('emu','avd','name'));
  if(adb('shell','getprop','sys.boot_completed')!=='1')throw Error('Test emulator offline');
  if(adb('reverse','--list').includes('tcp:18789'))throw Error('Test reverse port already assigned');
  adb('reverse','tcp:18789','tcp:18789');rev=true;
@@ -50,6 +106,8 @@ async function android(){
   await viewer.locator('#end').click();await host.locator('#start').waitFor();
   await configure(host,false);await pair(host,viewer,'control');
   if(usePhone){
+    if(sustained)await sustain(host,viewer);
+    await host.evaluate(()=>{testEvents.length=0;});
     const r=await viewer.locator('#stage').boundingBox();const cdp=await viewer.context().newCDPSession(viewer);
     for(const type of ['touchStart','touchEnd'])await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchStart'?[{x:r.x+r.width/2,y:r.y+r.height/2,id:0}]:[]});
     await viewer.locator('[data-key="13"]').click();
@@ -59,6 +117,7 @@ async function android(){
   const rtc=await viewer.waitForFunction(()=>document.getElementById('route').textContent==='WebRTC',null,{timeout:14000}).then(()=>true).catch(()=>false);
   console.log('Active media route',rtc?'WebRTC':'encrypted relay');
   await host.locator('#cancel').click();await viewer.locator('#start').waitFor();console.log('PASS native stop disconnected viewer');
+  if(sustained)await checkAwake(false);
  }catch(e){
   for(const p of [host,viewer])if(p)console.log('Client status',await p.evaluate(()=>({status:document.getElementById('notice').textContent,title:document.getElementById('waitTitle').textContent,phase:typeof current==='object'?current?.state:null})).catch(()=>({})));
   console.error(e.name,e.message.split('\n')[0].replace(/[A-Z]:\\[^\n]+/g,'[local path]').slice(0,140),e.stack?.split('\n').filter(l=>l.includes('.cjs:')).map(l=>l.replace(/^.*[\\/]/,'')).slice(0,2));process.exitCode=1;

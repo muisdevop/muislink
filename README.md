@@ -4,18 +4,24 @@
 
 [![CI](https://github.com/muisdevop/muislink/actions/workflows/ci.yml/badge.svg)](https://github.com/muisdevop/muislink/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/github/downloads/muisdevop/muislink/total)](https://github.com/muisdevop/muislink/releases)
 
-Lightweight, attended remote desktop for Windows and Android. Share a Windows desktop, approve a connection and control it from another PC or Android phone. MUISLink uses WebRTC with encrypted WebSocket relay fallback.
+Lightweight, attended remote desktop for Windows and Android. Share a Windows desktop, approve a connection and control it from another PC or Android phone. MUISLink uses WebRTC for video with encrypted WebSocket fallback. In v0.2.0, all remote input travels through the server over an encrypted WebSocket.
 
-**[Download v0.1.2](https://github.com/muisdevop/muislink/releases/tag/v0.1.2)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+**[Download v0.2.0](https://github.com/muisdevop/muislink/releases/tag/v0.2.0)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
 
-## Downloads
+## v0.2.0 development prerelease
+
+The Android API 37 emulator sustained 75.675 seconds of viewing with 87 sampled image changes and successful touch and keyboard input afterward. See [verification evidence](VERIFICATION.md). Physical-device responsiveness, sustained network frame rates and the cause of the reported disconnect around one minute remain unverified. See the [feature matrix and release checks](FEATURE_MATRIX.md) for gaps against AnyDesk, UltraViewer and RustDesk. Full competitor parity remains in development.
+
+**Operators must redeploy the backend** to get the separate WebSocket heartbeat loop. Drain sessions first because restarting invalidates active invites and sessions. Check `/healthz`, then pair with a new invite. Updating clients alone leaves the old server behavior in place.
+
+## v0.2.0 downloads
 
 | Component | Platform | Download |
 | --- | --- | --- |
-| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.1.2/MUISLink.exe) |
-| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.1.2/MUISLinkViewer.apk) |
-| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.1.2/MUISLinkServer.exe) |
-| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.1.2/MUISLink-0.1.2-windows-android.zip) |
+| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLink.exe) |
+| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLinkViewer.apk) |
+| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLinkServer.exe) |
+| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.2.0/MUISLink-0.2.0-windows-android.zip) |
 | Containerized backend | Linux | [Coolify deployment guide](COOLIFY.md) |
 
 > **Development prerelease.** Windows executables are unsigned and Android uses a development signature. Use trusted test devices and restricted networks. Review the [verification report](VERIFICATION.md) before deployment.
@@ -30,7 +36,7 @@ Upgrade the server first. MUISLink Server accepts both client generations. The o
 
 - One-time invitations and explicit host approval
 - View-only sessions or interactive remote control
-- Direct WebRTC and encrypted relay fallback
+- WebRTC video with encrypted JPEG relay fallback
 - Android touch and keyboard support
 - Visible sharing controls and emergency stop
 - Self-hosted signaling and relay with optional STUN and TURN
@@ -44,6 +50,24 @@ Both release clients automatically connect to the hosted MUISLink service. A tru
 3. Close sensitive windows. Approve viewing or control on the host and confirm the Windows prompt. The primary display is visible to the viewer.
 4. Use **Stop sharing** or press **Ctrl+Alt+End** on the host to disconnect. A new session requires fresh consent.
 
+## Using MUISLink on a phone
+
+After the host grants control, tap **?** for gesture help. Swipe the controls sideways to reveal more buttons.
+
+- In **Trackpad**, slide one finger to aim without clicking. Adjust **Speed** for finer movement. Tap once to click, twice to double-click or hold to right-click. Switch to **Direct** to point where you touch the image.
+- Select **Drag**, slide one finger and lift to release. Scroll vertically with two fingers or use the arrow buttons. **Left**, **Right click** and **Double click** act at the pointer.
+- Pinch or use **+** and **−** to zoom locally. Select **Pan** to move the enlarged view and **Fit** to reset. These viewing tools also work in view-only sessions.
+- Use **Keyboard** to type. Open **Shortcuts** for Ctrl+C/V/X/A/Z/Y/F, arrows, Home, End, Page Up, Page Down and Delete. Copy and paste operate on the Windows host's clipboard.
+- Open **Chat** on either compatible client, including in view-only sessions. Type or paste a message and choose **Send chat** or **Share text**. The recipient can choose **Copy text**. Clipboard contents never sync automatically. Session messages clear on disconnect, but copied text can remain on the recipient's device.
+
+Android requests that the screen stay awake only while the live viewer is visible and resumed. Waiting for approval allows normal sleep. Leaving the app can end the session when Android stops the activity.
+
+### Checking a slow screen update
+
+Open **Connection diagnostics** during motion. Record route, FPS, resolution, transfer rate, duration and round-trip time if available. Host FPS counts encoded frames. Viewer FPS counts decoded WebRTC frames or received relay frames. Neither the local pointer nor network round-trip time measures how long a click takes to appear in the returned image.
+
+Windows captures on a worker thread. WebRTC requests 30 FPS from the canvas. Actual delivery depends on both devices and the network. The JPEG relay adapts to congestion. Compare the same action in a fresh session with **Use encrypted relay only** enabled. If the image freezes, note whether the session ends or stays connected, the elapsed time and any phone lock or network change. Keep invites and screen contents out of reports.
+
 ## Self-hosting
 
 The published applications use `wss://link.muiscloud.com` and append `/v1`. To use another service, change the `server` constant in `client/app.js` to your trusted WSS origin and rebuild both clients. For a local development build on one PC use `ws://127.0.0.1:8787` and start `MUISLinkServer.exe`. See the [Coolify guide](COOLIFY.md) for reverse proxy setup. The URL is hidden from the interface but visible in source and network traffic.
@@ -53,7 +77,7 @@ Default WebRTC uses local ICE candidates. To add STUN and coturn, configure `MUI
 ## Limits and security
 
 - A random 20-character invite is a bearer secret. Share it privately with a known person. No account identity is verified. The host must authorize each session. Invites expire after five minutes. Paired connections expire after two hours.
-- The server sees endpoints, room digests, packet types, timing and size. Signaling and fallback payloads use browser Web Crypto. Media and control over WebRTC use its built-in encrypted transports. Direct connectivity can disclose network information to the peer. Review this design before sensitive production use.
+- The server sees endpoints, room digests, packet types, timing and size. Browser Web Crypto protects signaling, remote input and relayed frames. WebRTC carries encrypted video only. The candidate sends all mouse, keyboard and shortcut events through one ordered WebSocket queue (kind 3). This prevents a delayed mouse press from arriving after its release when video switches routes. The extra server hop can increase input latency even with direct video. Direct connectivity can disclose network information to the peer. Review this design before sensitive production use.
 - The server keeps rooms in memory. It limits concurrent sockets, packet size and idle time. There is no administrator login, per-tenant quota or public abuse protection. Restrict access before turning on paid TURN service. A backend restart ends all sessions. Lost media falls back to relay. A lost signaling connection requires fresh consent.
 - Windows capture uses GDI+ and scales the primary desktop to fit 1600 by 1000. JPEG relay and canvas-based WebRTC favor a small executable. Hardware H.264, DXGI, audio, multiple monitors, unattended access and file transfer are outside this build. Standard-user control can fail on elevated programs, secure desktops and protected content. Remote input includes touch, pointer, scrolling, text and selected special keys.
 - Windows requires 64-bit Windows 10/11 with the Microsoft Edge WebView2 Runtime installed. Keep system WebViews updated. The EXEs are unsigned. Do not distribute the development keystore, passwords, test binaries or `.work` directory.
@@ -73,17 +97,29 @@ Individual targets are `setup`, `backend`, `desktop`, `android` and `bundle`. Re
 
 ## Test
 
-Use Node 22+, installed Microsoft Edge and the development tools above. Build the clients first. The test-only Windows executable generates an animated screen and acknowledges input without capturing the real desktop or sending system input. The Android test package has a separate application ID. Run integration commands one at a time because they share a port.
+Use Node 22+, installed Microsoft Edge and the development tools above. For Android tests, install Android Emulator and the API 37 Google Play x86_64 system image (`system-images\android-37.0\google_apis_playstore\x86_64`) in the SDK containing the `adb` on PATH. Keep ports 5580 and 5581 free. No preconfigured AVD is required. The test-only Windows executable generates an animated screen and acknowledges input without capturing the real desktop or sending system input. The Android test package has a separate application ID. Run integration commands one at a time because they share a port.
 
 ```bat
 npm install --prefix .tools/browser --ignore-scripts --no-fund --no-audit --save-exact playwright-core@1.55.0
-node --test tests\wire.test.cjs
+node --test tests\wire.test.cjs tests\input-order.cjs
+node tests\android-lifecycle.cjs
+node tests\performance.cjs
 python build.py backend
+python build.py desktop
+python build.py android
 python build.py desktop --test
 python build.py android --test
+node tests\pointer.cjs
+node tests\shortcuts.cjs
+node tests\communication.cjs
+node tests\diagnostics.cjs
 node tests\session.cjs
 node tests\native.cjs
 powershell -NoProfile -File tests\android.ps1
 ```
 
-The Android script expects one configured AVD. It starts a read-only emulator on port 5580 without saving a snapshot. It does not install on a physical phone. For a release check, repeat the attended flow between two test devices and verify the stop control, network changes, mobile data and the intended TURN deployment. See `SPEC.md` for the wire contract.
+`tests\android.ps1` cold-boots a disposable emulator, checks startup of `dist\MUISLinkViewer.apk`, then runs the separate test APK against the synthetic Windows host. It verifies the temporary device identity and cleans up after the run. Allow up to seven minutes for boot. Use `-BootOnly` to check emulator startup without installing apps.
+
+For the longer check, replace the last command with `powershell -NoProfile -File tests\android.ps1 -Sustained`. This samples moving frames for at least 75 seconds, checks `KEEP_SCREEN_ON` during viewing and after disconnect, and exercises touch and keyboard input. It cannot establish physical-phone reliability.
+
+`tests\input-order.cjs` simulates a delayed press across video failover, congestion and recovery without a network or real desktop. For a release check, repeat the attended flow between two test devices and verify the stop control, network changes, mobile data and the intended TURN deployment. See `SPEC.md` for the wire contract.

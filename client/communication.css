@@ -1,0 +1,18 @@
+#waiting #commToggle{width:100%;margin-top:10px}
+#pointerBar #commToggle[aria-expanded=true]{background:#89ead5;color:#102738}
+#commPanel{flex:0 1 auto;min-height:0;min-width:0;width:100%;max-height:46vh;max-height:46dvh;overflow:auto;overscroll-behavior:contain;background:#f6f9f8;color:var(--ink);padding:10px;font-size:14px;overflow-wrap:anywhere}
+#waiting #commPanel{margin-top:8px;border-radius:12px}
+#remote #commPanel{max-width:640px;align-self:center;border-radius:12px 12px 0 0}
+#commPanel .commLog{max-height:19vh;max-height:19dvh;overflow:auto;scrollbar-width:thin}
+#commPanel .commLog>div{padding:9px 12px;background:white;border-radius:12px;margin:0 8% 8px 0}
+#commPanel .commLog>.mine{background:#dff7eb;margin-inline:8% 0}
+#commPanel strong{font-size:13px;color:var(--green)}
+#commPanel .commText{white-space:pre-wrap;user-select:text;-webkit-user-select:text;line-height:1.45}
+#commPanel textarea{display:block;width:100%;min-width:0;padding:8px;border:1px solid #bdcecf;border-radius:10px;resize:none;font:16px 'Segoe UI',Roboto,Arial,sans-serif;color:inherit}
+#commPanel .commActions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#commPanel button{background:#dceeed;color:var(--ink);padding:5px 10px;max-width:100%;overflow-wrap:anywhere}
+#commPanel .commActions button{flex:1 1 90px;min-width:0}
+#commPanel .commActions button:first-child{background:var(--green);color:white}
+#commPanel [role=status]:not(:empty){margin-top:6px;color:#345861;line-height:1.35}
+#commPanel :focus-visible{outline:3px solid #45bba1;outline-offset:-3px}
+@media(max-height:480px){#commPanel{padding:5px;max-height:60vh;max-height:60dvh}#commPanel textarea{height:44px}}
