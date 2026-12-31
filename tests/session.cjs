@@ -24,7 +24,21 @@ async function client(browser,host){
 }
 async function configure(p,relay){
  p.setDefaultTimeout(12000);p.on('pageerror',e=>console.error('Page error',e.name,String(e.message).substring(0,100)));
- await p.locator('#settings').click();await p.locator('#endpoint').fill(serverURL);await p.locator('#forceRelay').setChecked(relay);await p.locator('#save').click();
+ await p.locator('#settings').click();
+ assert.equal(await p.locator('#endpoint').count(),0);
+ assert.doesNotMatch(await p.locator('body').innerText(),/link\.muiscloud\.com|Server address/i);
+ await p.evaluate(local=>{
+   if(window.localTestSocket)return;
+   const Original=window.WebSocket;
+   window.WebSocket=class extends Original {
+     constructor(url,...args){
+       if(url!=='wss://link.muiscloud.com/v1')throw Error('Unexpected release endpoint');
+       super(local+'/v1',...args);
+     }
+   };
+   window.localTestSocket=true;
+ },serverURL);
+ await p.locator('#forceRelay').setChecked(relay);await p.locator('#save').click();
 }
 async function pair(host,viewer,mode){
  await host.locator('#create').click();await host.locator('#inviteRow').waitFor();

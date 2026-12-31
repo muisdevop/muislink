@@ -1,23 +1,18 @@
 'use strict';
 const $=id=>document.getElementById(id), bridge=window.chrome?.webview;
-let current=null,sharing=!!bridge,server='ws://127.0.0.1:8787',relay=false;
-try{server=localStorage.getItem('muislink.server')||server;relay=localStorage.getItem('muislink.relay')==='true';}catch{}
+const server='wss://link.muiscloud.com';
+let current=null,sharing=!!bridge,relay=false;
+try{relay=localStorage.getItem('muislink.relay')==='true';}catch{}
 window.muislinkActive=false;
 function notice(text='',error=false){$('notice').hidden=!text;$('notice').textContent=text;$('notice').className=error?'error':'';}
 function tab(host){sharing=!!bridge&&host;$('sharePane').hidden=!sharing;$('joinPane').hidden=sharing;$('shareTab').setAttribute('aria-pressed',sharing);$('joinTab').setAttribute('aria-pressed',!sharing);notice();}
 $('tabs').hidden=!bridge;tab(sharing);
 $('shareTab').onclick=()=>tab(true);$('joinTab').onclick=()=>tab(false);
-function endpoint(raw){
-  let u;try{u=new URL(raw.trim());}catch{throw Error('Enter a valid server address.');}
-  if(u.username||u.password||u.search||u.hash||!['/','/v1'].includes(u.pathname)||!(u.protocol==='wss:'||(u.protocol==='ws:'&&['127.0.0.1','localhost'].includes(u.hostname))))throw Error('Use wss:// for remote servers or ws://127.0.0.1:8787 for local testing.');
-  return u.origin;
-}
-function config(open){$('config').hidden=!open;$('start').hidden=open;$('settings').setAttribute('aria-expanded',open);$('endpoint').value=server;$('forceRelay').checked=relay;notice();}
+function config(open){$('config').hidden=!open;$('start').hidden=open;$('settings').setAttribute('aria-expanded',open);$('forceRelay').checked=relay;notice();}
 $('settings').onclick=()=>config($('config').hidden);
 $('save').onclick=()=>{
-  try{server=endpoint($('endpoint').value);}catch(e){notice(e.message,true);return;}
-  relay=$('forceRelay').checked;try{localStorage.setItem('muislink.server',server);localStorage.setItem('muislink.relay',String(relay));}catch{}
-  config(false);notice('Server settings saved.');
+  relay=$('forceRelay').checked;try{localStorage.setItem('muislink.relay',String(relay));}catch{}
+  config(false);notice('Connection preferences saved.');
 };
 function wait(title,txt){$('waitTitle').textContent=title;$('waitText').textContent=txt;}
 function stop(reason='Session ended.',error=false){
@@ -45,13 +40,13 @@ class Session {
   fail(reason){if(current===this)stop(reason,true);}
   async start(){
     this.crypto=await MUISLinkWire.session(this.code,this.host);if(current!==this)return;
-    const ws=this.ws=new WebSocket(endpoint(server)+'/v1');ws.binaryType='arraybuffer';
+    const ws=this.ws=new WebSocket(server+'/v1');ws.binaryType='arraybuffer';
     ws.onopen=()=>{if(current===this)ws.send(JSON.stringify({op:this.host?'create':'join',room:this.crypto.room}));};
     ws.onmessage=e=>{if(current!==this)return;this.in=this.in.then(()=>this.receive(e.data)).catch(()=>this.fail('Session authentication failed. Request a new invite.'));};
-    ws.onclose=()=>{if(current===this)this.in.finally(()=>this.fail(this.state==='opening'?'Cannot reach the server. Check the server address and start MUISLinkServer.':'Connection closed. Create a fresh invite to reconnect.'));};
+    ws.onclose=()=>{if(current===this)this.in.finally(()=>this.fail(this.state==='opening'?'Could not connect securely. Check your internet connection and try again.':'Connection closed. Create a fresh invite to reconnect.'));};
     this.watch=setInterval(()=>{
       if(current!==this)return;
-      if(this.state==='opening'&&Date.now()-this.last>12000)this.fail('Connection timed out. Check the server address.');
+      if(this.state==='opening'&&Date.now()-this.last>12000)this.fail('Connection timed out. Check your internet connection and try again.');
       if(this.state==='live'){
         if(Date.now()-this.last>15000){this.fail('Connection lost. Sharing stopped.');return;}
         this.send(4,{op:'alive'});
@@ -130,8 +125,8 @@ if(bridge)bridge.addEventListener('message',e=>{
 function begin(host){
   if(current||host&&!bridge)return;
   try{
-    endpoint(server);const code=host?MUISLinkWire.invite():MUISLinkWire.normalize($('code').value);
-    const s=current=new Session(host,code);window.muislinkActive=true;notice();$('settings').disabled=true;$('start').hidden=true;$('waiting').hidden=false;wait('Connecting…','Opening a secure session.');s.start().catch(()=>s.fail('Could not start the session. Check the server and system WebView.'));
+    const code=host?MUISLinkWire.invite():MUISLinkWire.normalize($('code').value);
+    const s=current=new Session(host,code);window.muislinkActive=true;notice();$('settings').disabled=true;$('start').hidden=true;$('waiting').hidden=false;wait('Connecting…','Opening a secure session.');s.start().catch(()=>s.fail('Could not start the session. Check your connection and update your system WebView.'));
   }catch(e){notice(e.message,true);}
 }
 $('create').onclick=()=>begin(true);$('joinPane').onsubmit=e=>{e.preventDefault();begin(false);};

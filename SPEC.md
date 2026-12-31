@@ -4,7 +4,7 @@
 
 A new workspace has no existing client, server or data to migrate. The first release lets a person at a Windows PC explicitly share their primary display with a second Windows PC or Android phone. Both clients use the WebRTC implementation already installed with WebView2 or Android System WebView. The Windows host uses native capture and input. A Go service pairs the clients, supplies optional ICE servers, and can forward encrypted traffic if the WebRTC route fails. This keeps the first build independent of a public cloud account.
 
-The first deployment defaults to loopback. Internet deployments require a trusted WSS endpoint and an operator decision on location, capacity and access controls. The installer, public infrastructure, unattended access, elevation, Android hosting, file transfer, audio and clipboard synchronization are outside this attended prototype. No production signing key is provided. Release size, actual device performance and TURN reachability must be measured.
+Release clients connect to `wss://link.muiscloud.com/v1` automatically and ignore previously saved server addresses. The standalone backend defaults to loopback. Internet deployments require a trusted WSS endpoint and an operator decision on location, capacity and access controls. The installer, public infrastructure, unattended access, elevation, Android hosting, file transfer, audio and clipboard synchronization are outside this attended prototype. No production signing key is provided. Release size, actual device performance and TURN reachability must be measured.
 
 ## Flow
 

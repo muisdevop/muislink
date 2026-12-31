@@ -1,12 +1,16 @@
-# MUISLink 0.1.1 development build
+# MUISLink 0.1.2 development build
 
 Tested on 31 December 2026 using Windows 11 x64 and a read-only Android API 37 emulator. The download sizes exclude the operating system runtime. Windows uses installed Microsoft Edge WebView2. Android uses the system WebView.
 
 | Artifact | Bytes | Result |
 |---|---|---|
-| MUISLink.exe | 271,872 | 265.5 KiB, x64, below the 7 MiB full-client target |
+| MUISLink.exe | 270,848 | 264.5 KiB, x64, below the 7 MiB full-client target |
 | MUISLinkServer.exe | 7,900,672 | Separate x64 backend, localhost health response verified |
 | MUISLinkViewer.apk | 29,270 | Android v2 and v3 development signatures verified, installed and started |
+
+## Hosted endpoint
+
+The release clients use the hosted WSS endpoint automatically. The integration harness verifies the requested URL and absence of the address field, then redirects only the test socket to a local backend. These session tests do not establish production TLS or public-network reliability.
 
 ## Evidence
 

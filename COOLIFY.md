@@ -19,7 +19,7 @@ Use the [docker-compose.yml](docker-compose.yml) at the repository root. It buil
 3. Assign an HTTPS domain such as `https://support.example.org:8787` to the `muislink` service in Coolify. The port identifies the internal HTTP upstream. Clients use standard HTTPS/WSS port 443. Leave host port mappings empty.
 4. Restrict access to the trusted proxy and configure a VPN or IP allowlist. Set `MUISLINK_PRIVATE_PROXY=1` in Coolify's environment settings after network isolation is in place. The default value `0` makes the backend refuse the cleartext wildcard listener.
 5. Optionally configure the three ICE settings below. Use the `MUISLINK_` names because Compose explicitly supplies these variables. Keep the TURN secret in protected runtime settings.
-6. Deploy one replica and wait for healthy status. Verify `https://support.example.org/healthz` and configure both clients with `wss://support.example.org`.
+6. Deploy one replica and wait for healthy status. Verify `https://support.example.org/healthz`. The published clients automatically use `wss://link.muiscloud.com`. For a custom domain, rebuild both clients as described below.
 
 The Compose file runs the signaling and encrypted WebSocket relay backend. An external coturn service remains optional. Configure WebSocket forwarding and timeouts as described below.
 
@@ -57,7 +57,7 @@ Run coturn separately with its own DNS, TLS for turns, listener ports and relay 
 
 ## Verify and roll back
 
-From an allowed network run `curl -fsS https://support.example.org/healthz` and expect `{"ok":true,"protocol":1}`. Confirm port 8787 is unreachable externally. Save `wss://support.example.org` in both clients. They append `/v1`. Create a fresh invite, approve viewing, verify video and stop sharing. Repeat with encrypted relay only. If using TURN, verify a relay allocation in coturn during a test across restrictive networks.
+From an allowed network run `curl -fsS https://support.example.org/healthz` and expect `{"ok":true,"protocol":1}`. Confirm port 8787 is unreachable externally. Release clients use `wss://link.muiscloud.com` automatically. For another domain, change the `server` constant in `client/app.js` and rebuild both clients before testing. They append `/v1`. Create a fresh invite, approve viewing, verify video and stop sharing. Repeat with encrypted relay only. If using TURN, verify a relay allocation in coturn during a test across restrictive networks.
 
 Before upgrades record the working revision, image and runtime settings securely. Schedule downtime and finish active sessions before replacing the instance. Avoid routing clients to two revisions simultaneously. If health or pairing fails, restore the previous runtime settings and redeploy the last healthy image from Coolify rollback history or rebuild its exact repository revision. Repeat the health and pairing checks. Restarts discard rooms and require fresh invites and consent.
 
