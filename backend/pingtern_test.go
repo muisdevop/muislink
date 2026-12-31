@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -31,13 +32,13 @@ func TestPingternValidation(t *testing.T) {
 }
 func TestPingternSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		calls := 0
+		var calls atomic.Int32
 		m := pingMonitor{transport: pingStub(func(r *http.Request) (*http.Response, error) {
-			calls++
+			call := calls.Add(1)
 			if r.Method != "GET" || r.URL.String() != mockPing || r.Body != nil || len(r.Header) != 1 || r.Header.Get("User-Agent") != "" {
 				t.Error("unexpected outbound data")
 			}
-			switch calls {
+			switch call {
 			case 1:
 				return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
 			case 2:
@@ -53,27 +54,27 @@ func TestPingternSchedule(t *testing.T) {
 		m.configure(p)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if calls != 0 {
+		if calls.Load() != 0 {
 			t.Fatal("disabled request")
 		}
 		if !m.test(p) {
 			t.Fatal("explicit test")
 		}
 		synctest.Wait()
-		if calls != 1 || m.success == "" {
+		if calls.Load() != 1 || m.public(p)["success"] == "" {
 			t.Fatal("success")
 		}
 		p.Enabled = true
 		m.configure(p)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if calls != 2 || m.failure == "" {
+		if calls.Load() != 2 || m.public(p)["failure"] == "" {
 			t.Fatal("redirect followed or accepted")
 		}
-		first := m.failure
+		first := m.public(p)["failure"]
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if calls != 3 || m.failure == first {
+		if calls.Load() != 3 || m.public(p)["failure"] == first {
 			t.Fatal("transport error")
 		}
 		raw, _ := json.Marshal(m.public(p))
@@ -87,7 +88,7 @@ func TestPingternSchedule(t *testing.T) {
 		}
 		time.Sleep(9 * time.Second)
 		synctest.Wait()
-		if m.cancel != nil {
+		if m.public(p)["running"] == true {
 			t.Fatal("timeout")
 		}
 		m.test(p)
@@ -97,7 +98,10 @@ func TestPingternSchedule(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if calls != 5 || m.cancel != nil || m.timer != nil {
+		m.mu.Lock()
+		active := m.cancel != nil || m.timer != nil
+		m.mu.Unlock()
+		if calls.Load() != 5 || active {
 			t.Fatal("disable cleanup")
 		}
 	})
