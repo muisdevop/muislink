@@ -14,7 +14,19 @@ function notice(text='',error=false){
 function tab(host){sharing=!!bridge&&host;$('sharePane').hidden=!sharing;$('joinPane').hidden=sharing;$('shareTab').setAttribute('aria-pressed',sharing);$('joinTab').setAttribute('aria-pressed',!sharing);notice();}
 $('tabs').hidden=!bridge;tab(sharing);
 $('shareTab').onclick=()=>tab(true);$('joinTab').onclick=()=>tab(false);
-function config(open){$('config').hidden=!open;$('start').hidden=open;$('settings').setAttribute('aria-expanded',open);$('forceRelay').checked=relay;notice();}
+function config(open){
+  $('config').hidden=!open;
+  $('start').hidden=open;
+  $('settings').setAttribute('aria-expanded',String(open));
+  $('forceRelay').checked=relay;
+  notice();
+  (open?$('forceRelay'):$('settings')).focus({preventScroll:true});
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.defaultPrevented&&!$('config').hidden&&!current){
+    e.preventDefault();config(false);
+  }
+});
 $('settings').onclick=()=>config($('config').hidden);
 $('save').onclick=()=>{
   relay=$('forceRelay').checked;try{localStorage.setItem('muislink.relay',String(relay));}catch{}

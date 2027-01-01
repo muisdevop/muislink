@@ -8,7 +8,7 @@ Save each platform’s key, client token and channel in the persistent `/admin` 
 
 Register `h.registerUpdates(mux)` in `hub.routes()` in `backend/main.go`. Include `client/updates.css` and `client/updates.js` after the base styles and app script in `build.py`. Regenerate the bundled HTML with `python build.py bundle`. Allow `https://link.muiscloud.com/v1/updates` in `connect-src` and allow only that exact subresource POST through Android `shouldInterceptRequest`. Keep navigation blocked. The hidden relay comes from `client/app.js`. Keep these allowlists synchronized when building for another relay.
 
-Android and Windows both send version code 7 for the v0.4.0 development prerelease. `tests/updates.cjs` and `tests/integrated-features.cjs` simulate a newer v0.4.1 (code 8) response. This fixture does not indicate publication. Keep `client/updates.js`, Android and Windows metadata, fixtures and archive naming synchronized for each release.
+Android and Windows both send version code 8 for the v0.4.1 development prerelease. `tests/updates.cjs` and `tests/integrated-features.cjs` simulate a newer v0.4.2 (code 9) response. This fixture does not indicate publication. Keep `client/updates.js`, Android and Windows metadata, fixtures and archive naming synchronized for each release.
 
 ## Request and privacy
 

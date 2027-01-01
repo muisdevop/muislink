@@ -18,6 +18,16 @@
 #commPanel .commClipboard button{display:block;width:100%;min-width:0;white-space:normal;margin-bottom:4px}
 #commPanel .commClipboard button[aria-pressed=true]{background:#85421b;color:white}
 #commPanel .commClipboard button:disabled{opacity:.75}
-#commToggle[data-sync=on]::after{content:' ↔';font-weight:bold}
+#commToggle[data-sync=on]::after{content:'Sync on';padding:4px 8px;border-radius:10px;background:#ffedbb;color:#633900;font-size:12px;font-weight:700}
+#commPanel{background:#f4f7fb;color:#0b203b;line-height:1.45;padding:12px;scrollbar-width:thin}
+#commPanel .commLog>div{border:1px solid #d7e2ec;border-bottom-left-radius:4px}
+#commPanel .commLog>.mine{background:#dbf8f5;border-color:#b7e8e4;border-radius:12px 12px 4px 12px}
+#commPanel .commLog:empty{min-height:4px}
+#commPanel .commActions{gap:8px;margin-top:8px}
+#commPanel button{min-height:44px;border-radius:10px;background:#dce9f3}
+#commPanel .commActions button:first-child{background:#006f72}
+#commPanel .commClipboard small{display:block;color:#435970;font-size:13px;margin-top:4px}
+#commPanel .commClipboard button[aria-pressed=true]{background:#9c213c}
+#commPanel textarea{border-color:#8ca1b6;background:white}
 #commPanel :focus-visible{outline:3px solid #45bba1;outline-offset:-3px}
 @media(max-height:480px){#commPanel{padding:5px;max-height:60vh;max-height:60dvh}#commPanel textarea{height:44px}}

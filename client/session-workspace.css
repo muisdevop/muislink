@@ -1,0 +1,87 @@
+/* Session chrome stays outside the pointer coordinate surface. */
+#remote{background:#071421;color:#f4f7fb;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+#remote .toolbar,#remote #pointerBar{background:#0b203b;padding:8px 16px;gap:8px;flex:none}
+#remote .toolbar{box-shadow:inset 0 -1px #29435c;flex-wrap:wrap}
+.session-flags,.session-flags span{display:none}
+#remote:has(#commToggle[data-sync=on]) .sync-flag,#remote:has(#systemAudio[data-live=true]) .audio-flag{display:inline}
+#remote:has(#commToggle[data-sync=on],#systemAudio[data-live=true]) .session-flags{display:flex;order:1;flex:1 0 100%;justify-content:center;gap:12px;font-size:13px;font-weight:600;color:#ffdc97;line-height:1.5}
+#remote .live{gap:8px;color:white;flex:none}
+#remote .live i{background:#32e2db;box-shadow:0 0 0 4px #32e2db22;margin-inline:4px}
+#remote .toolbar button,#remote #pointerBar button{border-radius:10px;min-height:44px;font-weight:600}
+#remote .toolbar #end{background:#bc2945;color:white;min-width:48px}
+#remote .toolbar #diagToggle{background:#102738;border:1px solid #365069;flex:0 0 96px}
+#remote .toolbar #toolsToggle{margin-left:auto;min-width:44px}
+#remote .toolbar #end{margin-left:0}
+#remote #toolsToggle[aria-expanded=true],#remote #pointerHelp[aria-expanded=true],#remote #pointerBar button:is([aria-expanded=true],[aria-pressed=true]){background:#32e2db;color:#0b203b}
+#remote #keys #drag[aria-pressed=true]{background:#ffcc80;color:#402500}
+#remote #gestures,#remote #diagPanel{background:#102738;border-radius:0;flex:0 1 auto;min-height:0;scrollbar-width:thin}
+#remote #gestures{color:#deebf7;font-size:14px;line-height:1.5}
+#gestures strong{color:#88f6ef}
+#gestures label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#quality{background:#f4f7fb;color:#0b203b;border:none;max-width:100%}
+#remote:not(.miniature) #stage{min-height:20dvh}
+#loading{color:#cedded;font-size:14px;text-align:center;overflow-wrap:anywhere}
+/* A single scroll owner lets keyboard focus reveal every control. */
+#remote #pointerBar{background:#102738;box-shadow:inset 0 1px #37536a;scrollbar-color:#6b9eae #102738;scroll-padding-inline:8px;justify-content:safe center}
+#remote #keys{gap:8px;background:transparent;padding-inline-end:12px;border-inline-end:1px solid #476078}
+#remote #pointerBar button{background:#203f56;color:#f4f7fb;border:1px solid #36566d;padding-inline:12px}
+#remote #pointerBar :is(#commToggle,#transferToggle)[aria-expanded=false]{background:#11454f;border-color:#29727a;color:#bafaf6}
+#remote #pointerBar #systemAudio[data-live=true]{background:#a01d39;color:white;border-color:#ffbecb}
+#remote #keys #direct{border-color:#32e2db}
+#remote #keys label{padding-left:12px;border-left:1px solid #476078;color:#cedded}
+#remote #speed{accent-color:#32e2db}
+#remote #pointerBar :is(#zoomIn,#zoomOut,[data-wheel]){font-size:19px}
+#remote #pointerBar #pipStatus{overflow-wrap:anywhere}
+#remote :is(#commPanel,#transferPanel){flex:0 1 auto;min-height:0;border-radius:12px;border:1px solid #cbd8e6}
+#remote #recordPanel.viewer:not([data-active=true]){flex:0 0 auto;max-height:27dvh}
+#waiting:has(#diagToggle) #cancel{position:sticky;top:4px;z-index:3;background:#b42040;color:white;box-shadow:0 0 0 4px white}
+:is(#commPanel,#transferPanel) :focus-visible,#transferPanel:focus-visible,#remote #recordPanel button:focus-visible,#waiting :is(#cancel,#systemAudio,#denyAudio,#diagToggle):focus-visible{outline:3px solid #0b203b;outline-offset:-4px;box-shadow:inset 0 0 0 6px white}
+@media(hover:hover){
+  #remote #pointerBar button:enabled:hover,#remote .toolbar button:hover{border-color:#86eae6;filter:brightness(1.16)}
+}
+@media(max-width:600px),(max-height:420px){
+  #remote .toolbar,#remote #pointerBar{padding:4px 8px;gap:4px;font-size:13px}
+  #remote #keys{gap:4px;padding-inline-end:8px}
+  #remote #pointerBar button,#remote #keys button{padding-inline:8px}
+  #remote .toolbar #diagToggle{flex-basis:80px;padding-inline:4px}
+  #remote #recordPanel.viewer{padding:4px 8px;font-size:13px;gap:4px}
+}
+@media(max-width:440px){
+  #remote .toolbar{padding-inline:4px}
+  #remote .toolbar #end span{display:none}
+  #remote .toolbar #end::before{content:'Stop'}
+  #remote .toolbar #end{padding-inline:4px}
+  #remote .live{font-size:12px;gap:4px}
+  #remote .toolbar #diagToggle{flex:1 1 44px;max-width:80px;gap:4px}
+  #remote .toolbar #toolsToggle{flex:0 0 80px}
+  #remote .toolbar .live{flex:0 1 62px;min-width:0}
+  #remote #diagToggle #route{font-size:12px}
+  #remote #toolsToggle{padding-inline:6px;gap:4px;font-size:12px}
+}
+@media(max-width:355px){
+  #remote .toolbar #diagToggle::after{display:none}
+  #remote .toolbar #diagToggle{padding-inline:2px}
+  #remote .toolbar #toolsToggle{padding-inline:4px;flex-basis:76px}
+  #remote .toolbar #diagToggle{max-width:60px}
+}
+@media(max-height:420px){
+  #remote .toolbar,#remote #pointerBar{padding-block:2px}
+  #remote:not(.miniature) #stage{min-height:14dvh}
+  #remote :is(#gestures,#diagPanel,#commPanel,#transferPanel){padding-block:4px}
+  #remote #commPanel textarea{height:44px}
+}
+/* Pair open drawers on short, wide screens. Empty tracks collapse. */
+@media(min-width:620px) and (max-height:420px){
+  #remote:not(.miniature){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(0,auto) minmax(14dvh,1fr) minmax(0,auto) auto auto}
+  #remote>:is(.toolbar,#diagPanel,#gestures,#stage,#commPanel,#transferPanel,#recordPanel,#pointerBar){grid-column:1/-1;min-width:0;justify-self:stretch}
+  #remote .toolbar{grid-row:1}
+  #remote :is(#diagPanel,#gestures){grid-row:2}
+  #remote #stage{grid-row:3}
+  #remote :is(#commPanel,#transferPanel){grid-row:4;max-width:none;align-self:stretch}
+  #remote #recordPanel{grid-row:5;justify-self:center}
+  #remote #pointerBar{grid-row:6}
+  #remote:has(#gestures:not([hidden])) #diagPanel,#remote:has(#transferPanel:not([hidden])) #commPanel{grid-column:1}
+  #remote:has(#diagPanel:not([hidden])) #gestures,#remote:has(#commPanel:not([hidden])) #transferPanel{grid-column:2}
+  #remote:has(#gestures:not([hidden])) #diagPanel dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#remote #pointerBar button:focus-visible,#remote .toolbar button:focus-visible,#remote #commPanel button:focus-visible{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 0 6px #07141e}

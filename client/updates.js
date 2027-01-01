@@ -3,7 +3,7 @@
   const config = document.getElementById('config');
   if (!config || document.getElementById('updates')) return;
   const platform = window.chrome?.webview ? 'windows' : 'android';
-  const versionCode = 7;
+  const versionCode = 8;
   const panel = document.createElement('div');
   panel.id = 'updates';
   function add(tag, text) {

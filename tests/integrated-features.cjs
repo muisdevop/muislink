@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {spawn}=require('node:child_process');
 const read=name=>fs.readFileSync(path.join(base,'client',name),'utf8');
 const join=(names,ext)=>names.split(' ').map(n=>read(n+'.'+ext)).join('\n');
-const html=read('index.html').replace('/*STYLE*/',()=>join('style communication diagnostics transfers updates recording audio contacts','css'))
+const html=read('index.html').replace('/*STYLE*/',()=>join('style communication diagnostics transfers updates recording audio contacts session-workspace','css'))
  .replace('/*WIRE*/',()=>read('wire.js')).replace('/*APP*/',()=>join('media shortcuts app pointer communication diagnostics transfers android-files updates recording audio contacts','js'));
 const addr='127.0.0.1:19476',origin='https://muislink.invalid',errors=[],checks=[];
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
@@ -20,7 +20,7 @@ async function fixture(browser,role){
   if(req.url()===origin+'/')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(req.url()==='https://link.muiscloud.com/v1/updates'){
    if(req.method()==='POST')checks.push(req.postDataJSON());
-   return r.fulfill({headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST'},json:{versionCode:8,versionName:'0.4.1',sizeBytes:10,mandatory:false}});
+   return r.fulfill({headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST'},json:{versionCode:9,versionName:'0.4.2',sizeBytes:10,mandatory:false}});
   }
   return r.abort();
  });
@@ -49,7 +49,7 @@ async function main(){
   await v.click('#contacts summary');await button(v,'Add contact').click();await v.fill('#contacts form input','Fixture');await v.press('#contacts form input','Enter');await button(v,'Connect Fixture').waitFor();
   await v.goto('about:blank');await v.goBack();await v.reload();if(!await v.locator('#contacts[open]').count())await v.click('#contacts summary');await button(v,'Connect Fixture').waitFor();
   await h.click('#contacts summary');assert.equal(await button(h,'Connect Fixture').count(),0);await h.click('#contacts summary');await v.click('#contacts summary');console.log('PASS local contact survives back and reload');
-  await v.click('#settings');assert.equal(checks.length,0);await v.click('#updates button');await v.locator('#updates').getByText(/Update available.*0\.4\.1/).waitFor();assert.equal(checks.length,1);assert.equal(checks[0].versionCode,7);await v.check('#forceRelay');await v.click('#save');console.log('PASS manual update 0.4.1 (fixture response)');
+  await v.click('#settings');assert.equal(checks.length,0);await v.click('#updates button');await v.locator('#updates').getByText(/Update available.*0\.4\.2/).waitFor();assert.equal(checks.length,1);assert.equal(checks[0].versionCode,8);await v.check('#forceRelay');await v.click('#save');console.log('PASS manual update 0.4.2 (fixture response)');
   await h.click('#settings');await h.check('#forceRelay');await h.click('#save');
   await pair(h,v,'control');
   for(const p of [h,v]){await p.click('#transferToggle');await p.getByText(/Start a view-only session/).waitFor();assert.ok(await p.isDisabled('#transferPanel input'));assert.ok(await button(p,'Offer file').isDisabled());await p.click('#transferToggle');}

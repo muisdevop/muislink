@@ -1,6 +1,8 @@
 # MUISLink feature matrix and release checks
 
-**1 January 2027 · v0.4.0 development prerelease · code 7**
+**1 January 2027 · v0.4.1 development prerelease · code 8**
+
+The responsive interface update covers desktop and mobile connection flows, session controls, setup and browser administration. Previous physical-device results belong to the versions identified in the verification report.
 
 These source observations supersede conflicting historical entries. See VERIFICATION.md for the current physical Android and synthetic test results. No measured competitive lead has been established.
 

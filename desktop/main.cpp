@@ -495,7 +495,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
     Gdiplus::GdiplusStartupInput gdip;ULONG_PTR gdToken{};if(Gdiplus::GdiplusStartup(&gdToken,&gdip,nullptr)!=Gdiplus::Ok)return 1;
     WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=proc;wc.lpszClassName=L"MUISLinkMain";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=GetSysColorBrush(COLOR_WINDOW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(102));if(!wc.hIcon)wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);RegisterClassW(&wc);
     wc.lpszClassName=L"MUISLinkStop";wc.lpfnWndProc=bannerProc;wc.hCursor=LoadCursorW(nullptr,IDC_HAND);RegisterClassW(&wc);
-    RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min<int>(980,work.right-work.left),height=std::min<int>(820,work.bottom-work.top);
+    RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+    const int dpi=static_cast<int>(GetDpiForSystem());
+    const int width=std::min<int>(MulDiv(1080,dpi,96),work.right-work.left);
+    const int height=std::min<int>(MulDiv(760,dpi,96),work.bottom-work.top);
     win=CreateWindowExW(0,L"MUISLinkMain",L"MUISLink — Remote desktop",WS_OVERLAPPEDWINDOW,(work.left+work.right-width)/2,(work.top+work.bottom-height)/2,width,height,nullptr,nullptr,instance,nullptr);
     if(!win)return 1;setupControllers(wc.hIcon);ShowWindow(win,show);UpdateWindow(win);
     PWSTR local=nullptr;if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local)))return 1;

@@ -4,15 +4,15 @@
 
 [![CI](https://github.com/muisdevop/muislink/actions/workflows/ci.yml/badge.svg)](https://github.com/muisdevop/muislink/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/github/downloads/muisdevop/muislink/total)](https://github.com/muisdevop/muislink/releases)
 
-Lightweight, attended remote desktop for Windows and Android. The MUISLink v0.4.0 development prerelease shares one approved Windows display with one Windows or Android viewer. Video uses WebRTC with encrypted WebSocket fallback; remote input uses the ordered encrypted WebSocket in either route. Android is viewer-only.
+Lightweight, attended remote desktop for Windows and Android. The MUISLink v0.4.1 development prerelease shares one approved Windows display with one Windows or Android viewer. Video uses WebRTC with encrypted WebSocket fallback; remote input uses the ordered encrypted WebSocket in either route. Android is viewer-only.
 
-## v0.4.0 development prerelease (code 7)
+## v0.4.1 development prerelease (code 8)
 
-This release adds [optional clipboard sync](#clipboard-sync), Windows tray controls and Android picture-in-picture. Physical Android testing verified floating video, input isolation and host-initiated shutdown. Clipboard automation was tested with synthetic clipboards.
+Windows and Android now share a redesigned connection screen, responsive session controls and visible clipboard and audio indicators. The browser dashboard separates Overview, Connections, AppCDN, Pingtern and Account. Redeploy the server to update the dashboard.
 
 ### Remote desktop features
 
-The viewer has a collapsible mouse toolbar and clearer disconnect guidance. A physical Android test build passed a 125-second session using synthetic Windows frames over an ADB tunnel. See [feature matrix](FEATURE_MATRIX.md), [changelog](CHANGELOG.md), and [competitive scorecard](COMPETITIVE_SCORECARD.md). No measured competitive lead has been established.
+The viewer has a collapsible mouse toolbar and clearer disconnect guidance. A previous v0.4.0 physical Android test build passed a 125-second session using synthetic Windows frames over an ADB tunnel. See [feature matrix](FEATURE_MATRIX.md), [changelog](CHANGELOG.md), and [competitive scorecard](COMPETITIVE_SCORECARD.md). No measured competitive lead has been established.
 
 - The Windows host selects one display before native approval when multiple displays are present. A new session and approval are needed to change the shared display. The viewer can select Speed, Balanced or Detail quality; a compatible host must negotiate the setting. Actual delivery depends on devices and network.
 - View-only blocks remote input. Compatible peers can exchange chat and explicitly shared text. One file at a time, up to 10 MiB, can be offered and accepted in either direction only in view-only sessions; saving is a separate action. See [file exchange](TRANSFERS.md).
@@ -23,7 +23,7 @@ The viewer has a collapsible mouse toolbar and clearer disconnect guidance. A ph
 
 For self-hosting, the supplied Compose deployment provides browser-first administration at `/admin`, including connection settings, Pingtern monitoring and AppCDN credentials, without routine `.env` editing. Follow [administration](ADMIN.md) and [Coolify setup](COOLIFY.md) for persistent storage, protected bootstrap, TLS and network restrictions. Configure an external Pingtern HTTP check for `/healthz`; an optional push heartbeat is configured in the dashboard. AppCDN settings enable manual update checks and do not publish releases.
 
-**[Download v0.4.0](https://github.com/muisdevop/muislink/releases/tag/v0.4.0)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+**[Download v0.4.1](https://github.com/muisdevop/muislink/releases/tag/v0.4.1)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
 
 ## Session verification
 
@@ -31,14 +31,14 @@ In v0.3.0 the Android API 37 emulator sustained 75.745 seconds of viewing with 9
 
 **Operators must redeploy the backend** to get the separate WebSocket heartbeat loop. Drain sessions first because restarting invalidates active invites and sessions. Check `/healthz`, then pair with a new invite. Updating clients alone leaves the old server behavior in place.
 
-## v0.4.0 downloads
+## v0.4.1 downloads
 
 | Component | Platform | Download |
 | --- | --- | --- |
-| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLink.exe) |
-| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLinkViewer.apk) |
-| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLinkServer.exe) |
-| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLink-0.4.0-windows-android.zip) |
+| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.1/MUISLink.exe) |
+| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.4.1/MUISLinkViewer.apk) |
+| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.1/MUISLinkServer.exe) |
+| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.4.1/MUISLink-0.4.1-windows-android.zip) |
 | Containerized backend | Linux | [Coolify deployment guide](COOLIFY.md) |
 
 > **Development prerelease.** Windows executables are unsigned and Android uses a development signature. Use trusted test devices and restricted networks. Review the [verification report](VERIFICATION.md) before deployment.

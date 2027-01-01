@@ -39,7 +39,7 @@ function buildHtml(useBaseline) {
   };
   const join = names => names.split(' ').map(read).join('\n');
   return read('index.html')
-    .replace('/*STYLE*/', () => join('style.css communication.css diagnostics.css transfers.css updates.css recording.css audio.css contacts.css'))
+    .replace('/*STYLE*/', () => join('style.css communication.css diagnostics.css transfers.css updates.css recording.css audio.css contacts.css session-workspace.css'))
     .replace('/*WIRE*/', () => read('wire.js'))
     .replace('/*APP*/', () => join('media.js shortcuts.js app.js pointer.js communication.js diagnostics.js transfers.js android-files.js updates.js recording.js audio.js contacts.js'));
 }

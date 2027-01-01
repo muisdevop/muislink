@@ -8,6 +8,12 @@
 #diagPanel{flex:none;max-height:28dvh;overflow:auto;overscroll-behavior:contain;background:#102738;color:#ecf8fa;padding:8px 12px;font-size:14px;line-height:1.4}
 #diagPanel:focus-visible{outline:3px solid #89ead5;outline-offset:-3px}
 #diagPanel dl{display:grid;margin:0;gap:4px 12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow-wrap:anywhere}
-#diagPanel dt{color:#b3f3e6}#diagPanel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#diagPanel{border-radius:12px;scrollbar-width:thin}
+#diagPanel dt{color:#b6ccdf}
+#diagPanel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;color:white;font-weight:600}
+#diagPanel dl{gap:8px 16px;max-width:1200px;margin:auto}
+#diagToggle[aria-expanded=true]{box-shadow:inset 0 0 0 2px #32e2db}
+#remote #diagToggle #route{color:#84f4ed;font-size:13px}
+#waiting #diagPanel{margin-top:8px}
 @media(min-width:720px){#remote #diagPanel dl{grid-template-columns:repeat(3,minmax(0,1fr) minmax(0,1fr))}}
 @media(max-width:400px){#remote #diagToggle{flex-basis:72px;padding:0 4px}}

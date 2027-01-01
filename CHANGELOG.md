@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1 development prerelease (code 8)
+
+- Redesigned Windows and Android connection, invitation, consent, contacts and settings screens. Windows launch dimensions follow system DPI.
+- Updated remote controls and kept clipboard and audio status visible when tools collapse. Escape returns focus to Settings.
+- Split browser administration into five sections with separate save controls and redesigned setup and read-only views.
+- Added a synthetic screen regression suite in `tests/ui-layout.cjs`.
+
 ## v0.4.0 development prerelease (code 7)
 
 - Added [two-way plain-text clipboard sync](README.md#clipboard-sync) with confirmation on both devices, limits and revocation. Manual sharing remains available. Files and images are excluded.

@@ -1,6 +1,8 @@
 # MUISLink • attended remote support
 
-## v0.4.0 development prerelease (code 7)
+## v0.4.1 development prerelease (code 8)
+
+The connection and session interfaces adapt to the available window size. Desktop launch dimensions follow system DPI. Collapsed viewer tools retain active audio and clipboard status. The managed dashboard separates overview, network settings, AppCDN, Pingtern and account controls. These interface changes preserve the existing session protocol.
 
 These changes supersede conflicting historical descriptions below. This prerelease remains attended. See VERIFICATION.md for measured results and remaining limitations.
 

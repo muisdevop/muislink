@@ -1,4 +1,17 @@
-# MUISLink v0.4.0 development prerelease
+# MUISLink v0.4.1 development prerelease
+
+## Responsive interface verification
+
+- Physical Infinix X6812 over Wi-Fi debugging with synthetic Windows frames and an ADB-tunneled encrypted relay passed 125.016 seconds of continuous viewing with 153 sampled screen changes. View-only restrictions, Direct tap, Trackpad drag, keyboard input and Stop passed.
+- Native Android picture-in-picture continued updating with remote input blocked. A focused shutdown retest confirmed activity and window removal in 1.094 seconds, followed by successful cleanup. The harness now distinguishes historical display-freeze attribution from live Android windows. Real Internet latency and real clipboard contents were not tested.
+
+- Windows x64 client 534,016 bytes, Android viewer 78,422 bytes and Windows server 8,586,240 bytes. The release and test clients embed identical HTML assets. Android v2 and v3 development signature checks passed.
+- `node tests/ui-layout.cjs --screenshots` passed 168 synthetic screen states using Windows and Android fixtures, including enlarged text, long labels, keyboard focus, invitations, consent, live sessions and collapsed controls.
+- `node tests/mobile-workspace.cjs` passed at 320×568, 740×320, 768×1024 and 1440×900. A narrow toolbar previously cancelled Drag when its label changed. The regression now requires the desktop bounds to remain stable and Drag to stay armed.
+- Recording layout, synthetic clipboard adapters, picture-in-picture, update fixtures, integrated features, session feedback, relay and WebRTC support sessions passed. The administration browser journey covered navigation, separate saves, authentication, storage persistence, logout and the read-only console using temporary local infrastructure.
+- Windows binaries are unsigned. No live administration deployment or matched competitor benchmark is claimed.
+
+# Historical verification for v0.4.0
 
 Verified on 1 January 2027 using Windows x64, Edge WebView2 and a physical Android 11 viewer.
 

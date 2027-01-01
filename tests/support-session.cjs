@@ -9,7 +9,7 @@ const address='127.0.0.1:18893',origin='https://muislink.invalid';
 const read=name=>readFileSync(path.join(base,'client',name),'utf8').replace(/\r\n/g,'\n');
 const join=names=>names.split(' ').map(read).join('\n');
 const html=read('index.html')
- .replace('/*STYLE*/',()=>join('style.css communication.css diagnostics.css transfers.css updates.css recording.css audio.css contacts.css'))
+ .replace('/*STYLE*/',()=>join('style.css communication.css diagnostics.css transfers.css updates.css recording.css audio.css contacts.css session-workspace.css'))
  .replace('/*WIRE*/',()=>read('wire.js'))
  .replace('/*APP*/',()=>join('media.js shortcuts.js app.js pointer.js communication.js diagnostics.js transfers.js android-files.js updates.js recording.js audio.js contacts.js'));
 const errors=[],packets=new Map();

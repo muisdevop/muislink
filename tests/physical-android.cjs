@@ -13,7 +13,7 @@ const lines=s=>s.split(/[\r\n]+/).map(x=>x.trim()).filter(Boolean);
 let phase='arguments';
 function artifacts(){
   // Reviewed synthetic host and aapt2-verified debuggable test APK only.
-  for(const [file,digest] of [[exe,'ad311ee5e9c9ffb4d0059e34f411a9efb8a9fcbace3d25a813e1bf1848341ce2'],[apk,'88c9c746c2569e1591c3837466570bc822e242cf932792f5c78618a4715df827']])
+  for(const [file,digest] of [[exe,'96d317f7eea5b533bd894ca0dd37a11b6c0a9389eb7f4f7734f1edcdcc477978'],[apk,'d6d1a37cc30946aa5dd06c091f3cee845764206a1a84fa75b582038f8a109389']])
     assert(createHash('sha256').update(fs.readFileSync(file)).digest('hex')===digest);
 }
 function device(reply){
@@ -81,9 +81,9 @@ function removalState(activity,windows){
   const entries=lines(windows).filter(line=>/^Window #\d+ Window\{[^}]+\}/.test(line));
   const hist=stack.filter(owned).length,count=entries.filter(owned).length;
   const activityStatus=['present','pinned'].includes(state)?state:hist?'live':unknown?'unresolved reference':!stack.length?'incomplete dump':'clear';
-  // Android 11 retains the last wake-lock owners after a window is destroyed.
+  // Android 11 retains historical wake-lock owners and display-freeze attribution even after uninstall.
   // Only exclude these explicitly historical fields, never a Window # entry.
-  const unknownWindow=lines(windows).some(line=>owned(line)&&!/^mLastWakeLock(?:Holding|Obscuring)Window\s*=/.test(line));
+  const unknownWindow=lines(windows).some(line=>owned(line)&&!/^mLastWakeLock(?:Holding|Obscuring)Window\s*=/.test(line)&&!/^mLastDisplayFreezeDuration\s*=/.test(line));
   const windowStatus=count?'live':unknownWindow?'unresolved reference':!entries.length?'incomplete dump':'clear';
   return {activityStatus,windowStatus,hist,count,history:references.length>0&&!unknown,occupied:state==='occupied'};
 }
@@ -109,6 +109,11 @@ function offline(){
   const action='\nRemoteAction(title=Stop enabled=true contentDescription=Stop icon=Icon(typ=RESOURCE pkg='+pkg+'))';
   const wake='\nmLastWakeLockHoldingWindow=null mLastWakeLockObscuringWindow=Window{abc u0 '+pkg+'/Activity}';
   assert(removed(base+action,background+wake));
+  const freeze='\nmLastDisplayFreezeDuration=+120ms due to Window{abc u0 '+pkg+'/Activity}';
+  assert(removed(base+action,background+wake+freeze));
+  assert(!removed(base+action,background+freeze+'\nWindow #1 Window{abc u0 '+pkg+'/Activity}'));
+  assert(!removed(base+action,background+freeze+'\nmCurrentFocus=Window{abc u0 '+pkg+'/Activity}'));
+  assert(!removed(base+action,freeze));
   assert(!removed(base+action+'\n'+task,background+wake));
   assert(!removed(base+action,background+wake+'\nWindow #1 Window{abc u0 '+pkg+'/Activity}'));
   assert(!removed(base+action.replace('RemoteAction','mResumedActivity: ActivityRecord{'),background+wake));

@@ -3,7 +3,16 @@
 #recordPanel[data-active=true]{flex:none;max-height:45dvh;background:#89172b;border:2px solid white}
 #recordPanel span{flex:1 1 140px;min-width:0}
 #recordPanel button{width:auto;min-width:0;max-width:100%;min-height:44px;padding:6px 10px;background:white;color:#102738;white-space:normal}
-#recordPanel button:focus-visible{outline:3px solid #56f2cf;outline-offset:-3px}
+#recordPanel{gap:8px;border-radius:12px;background:#16354e;font-family:'Segoe UI',Roboto,sans-serif;scrollbar-width:thin}
+#recordPanel.host{padding:12px 16px;border-top:3px solid #32e2db}
+#recordPanel.host span{flex-basis:100%}
+#recordPanel.host button{flex:1 1 110px}
+#recordPanel.host button:nth-of-type(2){background:#32e2db;color:#0b203b}
+#recordPanel[data-active=true]{background:#931b37;border:1px solid #ffb5c2;font-weight:600}
+#recordPanel[data-active=true] button{color:#821633}
+#recordPanel button:focus-visible{outline:3px solid #0b203b;outline-offset:-5px}
+@media(min-width:540px){#recordPanel.host[data-active=true] span{flex:1 1 240px}#recordPanel.host[data-active=true] button{flex:none}}
+@media(max-height:420px){#recordPanel.host{padding:4px 8px;gap:4px}}
 #recordPanel video{width:100%;max-height:25dvh;object-fit:contain}
 /* Reserve the host consent row outside the scrolling session page. */
 body:has(> #recordPanel.host:not([hidden])){display:flex;flex-direction:column;height:100dvh}

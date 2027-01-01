@@ -4,7 +4,7 @@ const {chromium}=require('../.tools/browser/node_modules/playwright-core');
 const assert=require('node:assert/strict');
 const read=n=>require('node:fs').readFileSync(require('node:path').join(__dirname,'../client',n),'utf8');
 const modules=['shortcuts','app','pointer','communication','transfers','diagnostics','recording','audio'];
-const html=read('index.html').replace('/*STYLE*/',()=>['style',...modules.slice(3)].map(n=>read(n+'.css')).join('\n'))
+const html=read('index.html').replace('/*STYLE*/',()=>['style',...modules.slice(3),'session-workspace'].map(n=>read(n+'.css')).join('\n'))
  .replace('/*APP*/',()=>modules.map(n=>read(n+'.js')).join('\n')+`
  window.packets=[];
  window.beginFixture=control=>{
@@ -52,7 +52,10 @@ const html=read('index.html').replace('/*STYLE*/',()=>['style',...modules.slice(
    }
    await tap('direct');for(const id of ['left','right','double'])await tap(id);
    assert.deepEqual((await drain()).map(p=>p.b),[1,2,3,1,2,1,2]);
-   await tap('drag');const pt=(x,id=1)=>({x:cx+x,y:cy,id});
+   const preDrag=await box();await tap('drag');await settle();
+   assert.equal(await page.locator('#drag').getAttribute('aria-pressed'),'true','Drag must remain armed after toolbar layout settles');
+   assert.deepEqual(await box(),preDrag,'Changing the mouse mode must not resize the remote desktop');
+   const pt=(x,id=1)=>({x:cx+x,y:cy,id});
    await touch('touchStart',pt(0));await touch('touchMove',pt(24));await touch('touchEnd');await settle();
    assert.deepEqual((await drain()).map(p=>p.b).filter(Boolean),[1,2]);
    await touch('touchStart',pt(-30),pt(30,2));await touch('touchMove',pt(-60),pt(60,2));await touch('touchEnd');

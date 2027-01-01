@@ -1,17 +1,211 @@
-#contacts{margin-top:16px;border-top:1px solid #dce6e5;padding-top:6px;color:#0b203b;font-size:14px;overflow-wrap:anywhere;color-scheme:light}
-#contacts summary{padding:14px 2px;font-weight:700;color:#00656a;cursor:pointer}
-#contacts p,#contacts [role=status]{font-size:14px;color:#465e69;line-height:1.5;margin:0 0 12px}
-#contacts [role=alert]:not(:empty){background:#fff0ec;color:#8a301f;padding:10px;border-radius:10px;margin-bottom:12px}
-#contacts :focus-visible{outline:3px solid #00656a;outline-offset:2px}
-#contacts input,#contacts select{display:block;width:100%;min-width:0;min-height:44px;margin-top:6px;padding:8px;border:1px solid #728b8b;border-radius:10px;background:white;color:inherit;font:400 16px 'Segoe UI',Roboto,sans-serif}
-#contacts button{padding:8px 10px;max-width:100%;background:#edf4f3;color:#18474a;font-size:14px}
-#contacts .ct-main{background:#00656a;color:white}
-#contacts .ct-remove{background:#fff4f1;color:#91341e}
-#contacts .ct-line,#contacts li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-#contacts .ct-line{justify-content:space-between;margin-bottom:14px}
-#contacts ul{padding:0;margin:0;list-style:none}
-#contacts li{padding:12px 0;border-top:1px solid #dce6e5}
-#contacts bdi{flex:1 1 100%;min-width:0;font-size:16px;font-weight:650}
-#contacts small{flex-basis:100%;font-size:13px;color:#465e69;margin-bottom:4px}
-#contacts [aria-pressed]{min-width:44px;font-size:19px}
-#contacts [aria-pressed=true]{background:#cdefe4;color:#005653}
+#contacts{
+  margin-top:0;
+  background:var(--surface,#ffffff);
+  border:1px solid var(--border,#d8e2ec);
+  border-radius:var(--radius-lg,14px);
+  box-shadow:var(--shadow-sm,0 1px 2px rgba(11,32,59,.05));
+  color:var(--ink,#0b203b);
+  font-size:14px;
+  overflow-wrap:anywhere;
+  color-scheme:light;
+  min-width:0;
+}
+#contacts summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  list-style:none;
+  padding:14px 20px;
+  min-height:52px;
+  font-size:15px;
+  font-weight:700;
+  color:var(--ink,#0b203b);
+  cursor:pointer;
+  border-radius:var(--radius-lg,14px);
+  transition:background .15s;
+}
+#contacts summary::-webkit-details-marker{display:none}
+#contacts summary:hover{background:var(--bg,#f4f7fb)}
+#contacts summary::after{
+  content:'';
+  width:8px;
+  height:8px;
+  flex:none;
+  margin-right:4px;
+  border-right:2px solid var(--green,#006f72);
+  border-bottom:2px solid var(--green,#006f72);
+  transform:rotate(45deg) translateY(-2px);
+  transition:transform .16s;
+}
+#contacts[open] summary{
+  border-bottom:1px solid var(--border,#d8e2ec);
+  border-radius:var(--radius-lg,14px) var(--radius-lg,14px) 0 0;
+  background:var(--bg,#f4f7fb);
+}
+#contacts[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+#contacts>:not(summary){margin-inline:20px}
+#contacts>p{
+  font-size:13px;
+  color:var(--ink-muted,#50667c);
+  line-height:1.5;
+  margin-top:16px;
+  margin-bottom:12px;
+}
+#contacts [role=status]{
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink-2,#354e67);
+  line-height:1.45;
+  margin:0 0 12px;
+}
+#contacts [role=alert]:not(:empty){
+  background:var(--danger-bg,#fdf1f3);
+  border:1px solid var(--danger-border,#efc4cc);
+  border-left:4px solid var(--danger,#b42040);
+  color:var(--danger-ink,#8e1933);
+  padding:10px 12px;
+  border-radius:var(--radius-sm,10px);
+  margin-bottom:14px;
+  font-weight:550;
+}
+#contacts :focus-visible{outline:3px solid var(--green,#006f72);outline-offset:2px}
+#contacts form,#contacts .ct-confirm{
+  background:var(--bg,#f4f7fb);
+  border:1px solid var(--border,#d8e2ec);
+  border-radius:var(--radius-md,12px);
+  padding:16px;
+  margin-bottom:16px;
+}
+#contacts .ct-confirm{
+  background:var(--danger-bg,#fdf1f3);
+  border-color:var(--danger-border,#efc4cc);
+}
+#contacts #contactQuestion{color:var(--danger-ink,#8e1933);font-weight:650;margin:0 0 12px}
+#contacts #contactRules{font-size:13px;color:var(--ink-muted,#50667c);margin:0 0 12px}
+#contacts label{display:block;font-size:13px;font-weight:650;color:var(--ink,#0b203b);margin-bottom:10px}
+#contacts input,#contacts select{
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  margin-top:6px;
+  padding:8px 12px;
+  border:1.5px solid var(--border-strong,#b4c6d8);
+  border-radius:var(--radius-sm,10px);
+  background:var(--surface,#ffffff);
+  color:inherit;
+  font:400 16px 'Segoe UI',Roboto,sans-serif;
+}
+#contacts input:focus,#contacts select:focus{
+  border-color:var(--green,#006f72);
+  box-shadow:0 0 0 3px var(--focus-ring,rgba(50,226,219,.36));
+}
+#contacts input[aria-invalid=true]{
+  border-color:var(--danger,#b42040);
+  background:var(--danger-bg,#fdf1f3);
+}
+#contacts button{
+  padding:8px 12px;
+  min-height:44px;
+  max-width:100%;
+  border-radius:var(--radius-sm,10px);
+  background:var(--surface,#ffffff);
+  border:1px solid var(--border-strong,#b4c6d8);
+  color:var(--ink,#0b203b);
+  font-size:14px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#contacts button:hover:not(:disabled){background:var(--surface-2,#edf3f8);filter:none}
+#contacts form button,#contacts .ct-confirm button{margin-top:4px;margin-right:8px}
+#contacts .ct-main{
+  background:var(--green,#006f72);
+  border-color:var(--green,#006f72);
+  color:#ffffff;
+}
+#contacts .ct-main:hover:not(:disabled){background:var(--green-hover,#005b5e);border-color:var(--green-hover,#005b5e)}
+#contacts .ct-remove{
+  background:var(--danger-bg,#fdf1f3);
+  border-color:var(--danger-border,#efc4cc);
+  color:var(--danger-ink,#8e1933);
+}
+#contacts .ct-remove:hover:not(:disabled){background:#fae1e6}
+#contacts .ct-browse{padding-bottom:18px}
+#contacts .ct-line{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:14px;
+}
+#contacts ul{
+  padding:0;
+  margin:0;
+  list-style:none;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));
+  gap:12px;
+}
+#contacts li{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:14px;
+  background:var(--bg,#f4f7fb);
+  border:1px solid var(--border,#d8e2ec);
+  border-radius:var(--radius-md,12px);
+  min-width:0;
+}
+#contacts li:has([aria-pressed=true]){
+  background:#f1fbfa;
+  border-color:var(--accent-border,#9bdad4);
+}
+#contacts bdi{
+  flex:1 1 100%;
+  min-width:0;
+  font-size:15px;
+  font-weight:700;
+  color:var(--ink,#0b203b);
+  overflow-wrap:anywhere;
+}
+#contacts small{
+  flex:1 1 100%;
+  min-width:0;
+  font-size:12px;
+  font-weight:650;
+  letter-spacing:.02em;
+  color:var(--ink-muted,#50667c);
+  margin-bottom:4px;
+  overflow-wrap:anywhere;
+}
+#contacts [aria-pressed]{
+  min-width:44px;
+  font-size:18px;
+  padding:8px;
+  color:var(--ink-muted,#50667c);
+}
+#contacts [aria-pressed=true]{
+  background:var(--accent-soft,#e6f7f6);
+  border-color:var(--accent-border,#9bdad4);
+  color:var(--green,#006f72);
+}
+#contacts li button:nth-last-of-type(3):not([aria-pressed]){
+  background:var(--green,#006f72);
+  border-color:var(--green,#006f72);
+  color:#ffffff;
+}
+#contacts li button:nth-last-of-type(3):not([aria-pressed]):hover:not(:disabled){
+  background:var(--green-hover,#005b5e);
+  border-color:var(--green-hover,#005b5e);
+}
+@media(max-width:480px){
+  #contacts summary{padding:12px 14px}
+  #contacts>:not(summary){margin-inline:14px}
+  #contacts li{padding:12px}
+}
+@media(max-height:460px){
+  #contacts summary{min-height:44px;padding:10px 14px}
+}

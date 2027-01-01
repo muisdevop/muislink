@@ -4,7 +4,7 @@ const {chromium}=require('../.tools/browser/node_modules/playwright-core');
 const assert=require('node:assert/strict');
 const read=name=>require('node:fs').readFileSync(require('node:path').join(__dirname,'../client',name),'utf8');
 const modules=['communication','transfers','audio','diagnostics','recording'];
-const html=read('index.html').replace('/*STYLE*/',()=>['style',...modules].map(n=>read(n+'.css')).join('\n'))
+const html=read('index.html').replace('/*STYLE*/',()=>['style',...modules,'session-workspace'].map(n=>read(n+'.css')).join('\n'))
   .replace('/*APP*/',()=>modules.map(n=>read(n+'.js')).join('\n'));
 async function exercise(browser,width,height,zoom,host){
   const p=await browser.newPage({viewport:{width:Math.floor(width/zoom),height:Math.floor(height/zoom)},deviceScaleFactor:zoom});p.setDefaultTimeout(3000);

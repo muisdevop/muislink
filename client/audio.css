@@ -1,4 +1,7 @@
-#systemAudio,#denyAudio{min-height:42px;border-radius:12px;padding:8px 14px;font-weight:600;white-space:normal}
+#systemAudio,#denyAudio{min-height:44px;border-radius:10px;padding:8px 16px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+#waiting #systemAudio,#waiting #denyAudio{width:100%;border:1px solid currentColor}
+#waiting #systemAudio[data-live=true]{position:sticky;bottom:8px;z-index:2;box-shadow:0 0 0 4px white}
+#pointerBar #systemAudio[data-live=true]{border:1px solid #ffafb8}
 #waiting #systemAudio,#waiting #denyAudio{display:block;margin:10px auto;background:#e2f6f1;color:#104842}
 #waiting #denyAudio{background:#fff1ef;color:#942f28}
 #pointerBar #systemAudio{white-space:nowrap;flex:none}

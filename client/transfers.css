@@ -6,5 +6,11 @@
 #transferPanel [hidden]{display:none!important}
 #transferPanel input,#transferPanel progress{display:block;width:100%;max-width:100%;margin:8px 0;accent-color:var(--green)}
 #transferPanel button{background:var(--green);color:white;padding:8px 12px;min-height:42px;margin:6px 6px 0 0}
-#transferPanel button:disabled{background:#526670}
+#transferPanel button:disabled{background:#526670;opacity:.8}
+#transferPanel{background:#f4f7fb;color:#0b203b;scrollbar-width:thin}
+#transferPanel p{font-size:14px;color:#354e67;margin:0 0 8px}
+#transferPanel [role=status]:not(:empty){padding:8px 12px;border-inline-start:3px solid #006f72;background:white;border-radius:4px 10px 10px 4px;font-weight:600}
+#transferPanel progress{height:16px;accent-color:#006f72}
+#transferPanel button,#transferPanel input::file-selector-button{border:none;border-radius:10px;background:#006f72;color:white;font:600 14px 'Segoe UI',Roboto,sans-serif;min-height:44px;max-width:calc(100% - 8px);padding:8px 12px;white-space:normal}
+#transferPanel input::file-selector-button{background:#dce9f3;color:#0b203b;cursor:pointer;margin-right:8px}
 #transferPanel :focus-visible,#transferPanel:focus-visible,#transferToggle:focus-visible{outline:3px solid #1671be;outline-offset:-3px}
