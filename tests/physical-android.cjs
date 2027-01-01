@@ -13,7 +13,7 @@ const lines=s=>s.split(/[\r\n]+/).map(x=>x.trim()).filter(Boolean);
 let phase='arguments';
 function artifacts(){
   // Reviewed synthetic host and aapt2-verified debuggable test APK only.
-  for(const [file,digest] of [[exe,'6e7211a539f16bb680a9274f161d43ff40b19fb15341968a619266368dae281b'],[apk,'39c79d5a3b86235de5c82ad56b2792d1092e68a46fd74256cb0139f049294bf9']])
+  for(const [file,digest] of [[exe,'ad311ee5e9c9ffb4d0059e34f411a9efb8a9fcbace3d25a813e1bf1848341ce2'],[apk,'88c9c746c2569e1591c3837466570bc822e242cf932792f5c78618a4715df827']])
     assert(createHash('sha256').update(fs.readFileSync(file)).digest('hex')===digest);
 }
 function device(reply){
@@ -48,7 +48,74 @@ function windowFlags(raw,keep){
   const app=raw.split(/(?=Window #\d+ Window\{)/).filter(w=>/^Window #\d+ Window\{[^\n]*\bu0 app\.muislink\.viewer\.test\//.test(w)&&w.includes('mAttrs='));
   return app.length===1&&/\bSECURE\b/.test(app[0])&&/\bKEEP_SCREEN_ON\b/.test(app[0])===keep;
 }
+function options(args){
+  if(args.length===1&&args[0]==='--check-guards')return 'offline';
+  assert(args[0]==='--run-physical'&&(args.length===1||(args.length===2&&['--pip','--pip-shutdown'].includes(args[1]))));
+  return args.length===2?args[1].slice(2):'normal';
+}
+function activityState(raw){
+  assert(raw.includes('ACTIVITY MANAGER ACTIVITIES'));
+  let pinned=false,found=null,occupied=false;
+  for(const line of lines(raw)){
+    if(/^(?:\* )?(?:RootTask|Stack|Task)(?: #|\{)/.test(line))pinned=/\bmode=pinned\b/.test(line);
+    if(!/^(?:\* )?Hist #\d+: ActivityRecord\{/.test(line))continue;
+    occupied ||= pinned;
+    if(line.includes(' u0 '+pkg+'/app.muislink.viewer.MainActivity ')){
+      assert(!found);found=pinned?'pinned':'present';
+    }
+  }
+  return found||(occupied?'occupied':'absent');
+}
+function removalState(activity,windows){
+  const state=activityState(activity);
+  // Hist records are live stack members. Ignore only explicit historical pointers.
+  const rows=lines(activity),owned=line=>/\bapp\.muislink\.viewer\.test(?![\w.])/.test(line);
+  const references=rows.filter(owned);
+  // The Android PiP controller can retain its RemoteAction icon metadata after
+  // the activity exits. Require the specific action fields and package icon,
+  // and never classify a live activity or focus reference as metadata.
+  const actionMetadata=line=>!/(?:ActivityRecord\{|Hist #|mResumedActivity|mFocusedApp|topResumedActivity|Window #)/.test(line)&&
+    /\btitle\s*[:=].*\benabled\s*[:=].*\bcontentDescription\s*[:=].*\bicon\s*[:=].*\btyp\s*[:=].*\bpkg\s*[:=]\s*app\.muislink\.viewer\.test(?![\w.])/.test(line);
+  const unknown=references.some(line=>!actionMetadata(line)&&!/^(?:m?LastPausedActivity|m?LastStoppedActivity|mLastNoHistoryActivity)\s*[:=]\s*ActivityRecord\{[^{}]+\}$/.test(line));
+  const stack=rows.filter(line=>/^(?:\* )?Hist #\d+: ActivityRecord\{[^}]+\}/.test(line));
+  const entries=lines(windows).filter(line=>/^Window #\d+ Window\{[^}]+\}/.test(line));
+  const hist=stack.filter(owned).length,count=entries.filter(owned).length;
+  const activityStatus=['present','pinned'].includes(state)?state:hist?'live':unknown?'unresolved reference':!stack.length?'incomplete dump':'clear';
+  // Android 11 retains the last wake-lock owners after a window is destroyed.
+  // Only exclude these explicitly historical fields, never a Window # entry.
+  const unknownWindow=lines(windows).some(line=>owned(line)&&!/^mLastWakeLock(?:Holding|Obscuring)Window\s*=/.test(line));
+  const windowStatus=count?'live':unknownWindow?'unresolved reference':!entries.length?'incomplete dump':'clear';
+  return {activityStatus,windowStatus,hist,count,history:references.length>0&&!unknown,occupied:state==='occupied'};
+}
+function gone(status){return status.activityStatus==='clear'&&status.windowStatus==='clear';}
 function offline(){
+  assert.equal(options(['--run-physical']),'normal');assert.equal(options(['--run-physical','--pip']),'pip');
+  assert.equal(options(['--run-physical','--pip-shutdown']),'pip-shutdown');
+  for(const args of [[],['--pip'],['--pip-shutdown'],['--check-guards','--pip-shutdown'],['--run-physical','--pip','--pip-shutdown'],['--check-guards','--pip'],['--run-physical','--other'],['--run-physical','--pip','--pip']])assert.throws(()=>options(args));
+  const header='ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n';
+  const task='* Task{abc #7 type=standard mode=pinned}\n  * Hist #0: ActivityRecord{abc u0 '+pkg+'/app.muislink.viewer.MainActivity t7}';
+  const other=task.replace(pkg,'other'),normal=task.replace('pinned','fullscreen');
+  assert.equal(activityState(header+task),'pinned');assert.equal(activityState(header+other),'occupied');
+  assert.equal(activityState(header+other+'\n'+normal),'present');assert.throws(()=>activityState(''));
+  const background='Window #0 Window{abc u0 other/Activity}';
+  const base=header+other.replace('pinned','fullscreen'),empty='\n* RootTask #9 mode=pinned';
+  const stale='\nmLastPausedActivity: ActivityRecord{abc u0 '+pkg+'/app.muislink.viewer.MainActivity t-1}';
+  const removed=(a,w=background)=>gone(removalState(a,w));
+  assert(removed(base)&&removed(base+stale)&&removed(base+empty)&&removed(header+other));
+  assert.equal(activityState(base+empty),'absent');assert.throws(()=>activityState(header+task+'\n'+normal));
+  for(const live of [normal,task,'mResumedActivity: '+stale.split(': ')[1],'unknown u0 '+pkg+'/.Other'])assert(!removed(base+stale+'\n'+live));
+  for(const w of ['',background.replace('other',pkg),background+'\nWindow #1 Window{def u0 Splash Screen '+pkg+'}',background+'\n  package='+pkg])assert(!removed(base+stale,w));
+  assert(!removed(header));assert(removed(base,background.replace('other',pkg+'.other')));
+  const action='\nRemoteAction(title=Stop enabled=true contentDescription=Stop icon=Icon(typ=RESOURCE pkg='+pkg+'))';
+  const wake='\nmLastWakeLockHoldingWindow=null mLastWakeLockObscuringWindow=Window{abc u0 '+pkg+'/Activity}';
+  assert(removed(base+action,background+wake));
+  assert(!removed(base+action+'\n'+task,background+wake));
+  assert(!removed(base+action,background+wake+'\nWindow #1 Window{abc u0 '+pkg+'/Activity}'));
+  assert(!removed(base+action.replace('RemoteAction','mResumedActivity: ActivityRecord{'),background+wake));
+  assert(!removed(base+action,background+'\nmCurrentFocus=Window{abc u0 '+pkg+'/Activity}'));
+  const lingering=removalState(header+task,background.replace('other',pkg));
+  assert.equal(lingering.hist,1);assert.equal(lingering.count,1);assert(!gone(lingering));
+  console.log('PASS offline PiP arguments, pinned task ownership and cleanup fixtures');
   const h='List of devices attached\r\r\n',row='192.0.2.1:1234 device model:Infinix_X6812 transport_id:7';
   assert(device(h+row).id==='7');
   for(const bad of ['',row+'\n'+row,row.replace('device','offline'),row.replace('device','unauthorized'),row.replace(/^[^ ]+/,'emulator-5580'),row.replace('transport_id:7',''),row+' usb:1'])assert.throws(()=>device(h+bad));
@@ -67,7 +134,7 @@ function offline(){
 async function free(port){
   const listener=net.createServer().listen(port,'127.0.0.1');await once(listener,'listening');await new Promise(resolve=>listener.close(resolve));
 }
-async function run(){
+async function run(pip,focused){
   phase='test artifact verification';artifacts();
   delete process.env.DEBUG;delete process.env.PWDEBUG;
   const {chromium}=require('../.tools/browser/node_modules/playwright-core');
@@ -202,22 +269,87 @@ async function run(){
     await host.waitForFunction(()=>/1,0(,0)*,2/.test(buttons.join(','))&&audit.filter(x=>x==='observed:pointer').length>=3);
     await viewer.locator('[data-key="13"]').click();await host.waitForFunction(()=>audit.includes('observed:key'));
     console.log('PASS toolbar, Direct tap, Trackpad drag and intercepted Enter');
-    phase='125-second relay motion';const start=performance.now();let last=start,prev=await sample(),changes=0,next=15000;
-    do{
-      await sleep(750);const pos=await sample(),t=performance.now();assert(t-last<8000);
-      if(Math.abs(pos-prev)>8){changes++;last=t;prev=pos;}
-      if(t-start>=next){await flags(true);next+=15000;}
-    }while(last-start<125000);
-    assert(changes>=20);await flags(true);console.log('PASS Relay motion ms',Math.floor(last-start),'changes',changes);
-    phase='host stop and screen flag release';await clickHostStop();
+    if(focused){
+      phase='focused PiP baseline';await sample();await flags(true);console.log('SKIP 125-second relay soak for PiP shutdown diagnostic');
+    }else{
+      phase='125-second relay motion';const start=performance.now();let last=start,prev=await sample(),changes=0,next=15000;
+      do{
+        await sleep(750);const pos=await sample(),t=performance.now();assert(t-last<8000);
+        if(Math.abs(pos-prev)>8){changes++;last=t;prev=pos;}
+        if(t-start>=next){await flags(true);next+=15000;}
+      }while(last-start<125000);
+      assert(changes>=20);await flags(true);console.log('PASS Relay motion ms',Math.floor(last-start),'changes',changes);
+    }
+    if(pip){
+      const activities=()=>sh('dumpsys','activity','activities');
+      phase='native PiP entry';active();same();unlocked();
+      const before=activities();assert(activityState(before)==='present'&&!/\bmode=pinned\b/.test(before));
+      await host.evaluate(()=>{buttons.length=audit.length=0;});
+      await click('pip');
+      await viewer.waitForFunction(()=>current?.pip==='active'&&$('remote').classList.contains('miniature'));
+      const deadline=performance.now()+8000;
+      while(activityState(activities())!=='pinned'){active();assert(performance.now()<deadline);await sleep(300);}
+      await flags(false);
+      phase='floating WebView input isolation and relay motion';
+      assert(!await viewer.locator('#end').isVisible());
+      await touch(false);
+      await viewer.evaluate(async()=>{
+        if(!current.control||current.pip!=='active')throw Error();
+        input({t:'k',k:13});current.send(3,{t:'k',k:13});await current.out;
+      });
+      let pos=await sample(),moves=0;
+      for(let i=0;i<8;i++){
+        await sleep(650);const now=await sample();
+        assert(await viewer.evaluate(()=>current.pip==='active'&&current.control));
+        if(Math.abs(now-pos)>8){moves++;pos=now;}
+      }
+      assert(moves>=3&&activityState(activities())==='pinned');await flags(false);
+      assert(await host.evaluate(()=>current.control&&!buttons.length&&!audit.length));
+      console.log('PASS native PiP, blocked WebView input and relay changes',moves);
+      phase='PiP stop transport';active();same();phase='PiP stop unlocked';unlocked();
+      phase='PiP host cancel click';await host.locator('#cancel').click();
+      phase='PiP host start screen';await host.locator('#start').waitFor();
+      async function checkStopped(stage){
+        phase=stage+' session reset';assert(await host.evaluate(()=>!current&&!window.muislinkActive));
+        phase=stage+' pointer messages';assert(await host.evaluate(()=>buttons.length===0));
+        phase=stage+' intercepted pointer';assert(await host.evaluate(()=>!audit.includes('observed:pointer')));
+        phase=stage+' intercepted key';assert(await host.evaluate(()=>audit.length===0));
+      }
+      await checkStopped('PiP host stop');
+      const stopped=performance.now();
+      for(;;){
+        active();phase='PiP activity dump';const activity=activities();
+        phase='PiP window dump';const windows=sh('dumpsys','window','windows');
+        phase='PiP activity ownership parse';const status=removalState(activity,windows);
+        const elapsed=Math.floor(performance.now()-stopped);
+        phase=`PiP removal ms=${elapsed} activity=${status.activityStatus} Hist=${status.hist} window=${status.windowStatus} windows=${status.count} history=${status.history} unrelatedPinned=${status.occupied}`;
+        if(gone(status)){console.log('PASS',phase);break;}
+        if(elapsed>=20000){
+          const categories=raw=>lines(raw).filter(line=>line.includes(pkg)).map(line=>{
+            const prefix=line.split(pkg)[0];
+            const labels=prefix.match(/\b(?:m[A-Z][A-Za-z0-9_]{1,48}|Last[A-Za-z]+|ActivityRecord|WindowState|Window|TaskRecord|Task|Activity|Hist|Intent|ComponentInfo|Transition|Surface|package|realActivity|origActivity|affinity|baseIntent|topActivity|rootActivity|ownerUid|title|token)\b/g)||[];
+            return [...new Set(labels)].slice(0,6).join('+')||'other';
+          });
+          console.log('Sanitized activity reference categories',JSON.stringify(categories(activity).slice(0,12)));
+          console.log('Sanitized window reference categories',JSON.stringify(categories(windows).slice(0,12)));
+          console.log('Test WebView closed',viewer.isClosed());
+          assert.fail('Unresolved PiP removal evidence');
+        }
+        await sleep(300);
+      }
+      await checkStopped('PiP final audit');
+      console.log('PASS PiP host stop and native activity/window removal');
+    }else{
+      phase='host stop and screen flag release';await clickHostStop();
+      console.log('PASS host stop and screen flag release');
+    }
     async function clickHostStop(){await host.locator('#cancel').click();await viewer.locator('#start').waitFor();await host.locator('#start').waitFor();await flags(false);assert(await viewer.evaluate(()=>!current&&!window.muislinkActive));}
-    console.log('PASS host stop and screen flag release');
   }finally{await cleanup();process.off('SIGINT',interrupt);process.off('SIGTERM',interrupt);}
   if(!process.exitCode)console.log('PASS physical test cleanup');
 }
 async function main(){
-  assert(process.argv.length===3);
-  if(process.argv[2]==='--check-guards')return offline();
-  assert(process.argv[2]==='--run-physical');await run();
+  const mode=options(process.argv.slice(2));
+  if(mode==='offline')return offline();
+  await run(mode!=='normal',mode==='pip-shutdown');
 }
 main().catch(()=>{console.error('FAIL physical Android harness at',phase);process.exitCode=1;});

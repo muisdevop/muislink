@@ -54,6 +54,7 @@ function stop(reason='Session ended.',error=false,peerMsg=null,immediate=false){
   if(!s.host)window.MUISLinkPointer?.stop();
   window.MUISLinkShortcuts?.stop();window.MUISLinkCommunication?.stop();window.MUISLinkTransfers?.stop();window.MUISLinkRecording?.stop();window.MUISLinkAudio?.stop();window.MUISLinkDiagnostics?.stop();
   current=null;window.muislinkActive=false;
+  if(pipPort)resetPip(s);
   if(s.host)bridge.postMessage('stop');
   clearInterval(s.watch);clearTimeout(s.grab);s.media?.close();
   const ws=s.ws,crypto=s.crypto,out=s.out;
@@ -157,11 +158,20 @@ class Session {
             :'Connection timed out because the host stopped responding. Check your internet connection and ask for a new invite.');
           return;
         }
+        // Authenticated heartbeats can continue while capture or relay painting is stuck.
+        // MediaRoute monitors WebRTC presentation and switches back to relay on loss.
+        const progress=this.host?this.captureStarted:Math.max(this.relayStarted,this.media.lastPaint??0);
+        if((this.host||!this.media.rtcLive)&&performance.now()-progress>15000){
+          if(this.host)stop('Screen capture stopped responding. Sharing stopped. Check the display and create a new invite.',true,this.peerBye?{op:'bye',version:1,reason:'capture'}:null);
+          else this.fail('The screen stopped updating. Ask for a new invite to reconnect.');
+          return;
+        }
         this.send(4,{op:'alive'});
       }
     },3000);
   }
-  send(kind,body){
+  send(kind,body,guard){
+    if(kind===3&&this.pip)return Promise.resolve();
     if(current!==this)return Promise.resolve();
     if(this.queued>96||this.ws?.bufferedAmount>4194304){
       this.fail(this.host
@@ -170,7 +180,15 @@ class Session {
       return Promise.resolve();
     }
     this.queued++;
-    this.out=this.out.then(async()=>{if(current!==this)return;const bytes=await this.crypto.seal(kind,body);if(current===this)this.ws.send(bytes);}).catch(()=>this.fail(this.host?'Could not send the secure packet. Sharing stopped. Check your internet connection and create a new invite.':'Could not send the secure packet. Check your internet connection and ask for a new invite.')).finally(()=>this.queued--);
+    // A delivered press always needs its ordered release, even across PiP.
+    const epoch=this.inputEpoch,release=body?.t==='p'&&body.b===2;
+    const valid=()=>current===this&&(!guard||guard())&&
+      (kind!==3||release||epoch===this.inputEpoch);
+    this.out=this.out.then(async()=>{
+      if(!valid())return;
+      const bytes=await this.crypto.seal(kind,body);
+      if(valid())this.ws.send(bytes);
+    }).catch(()=>this.fail(this.host?'Could not send the secure packet. Sharing stopped. Check your internet connection and create a new invite.':'Could not send the secure packet. Check your internet connection and ask for a new invite.')).finally(()=>this.queued--);
     return this.out;
   }
   registration(m){
@@ -196,6 +214,7 @@ class Session {
       if(this.host&&m.op==='hello'){
         this.fallback=this.fallback||m.relay===true;this.peerBye=m.bye===1;this.state='ask';
         if(this.peerBye)this.send(1,{op:'byeReady',version:1});
+        if(bridge&&document.hidden)bridge.postMessage('tray:approval');
         wait('Someone wants to connect','Only approve if you know who has your invite. The viewer will see everything on the display you approve.');$('approval').hidden=false;$('cancel').textContent='Decline';return;
       }
       if(!this.host&&m.op==='byeReady'&&m.version===1&&!this.peerBye){this.peerBye=true;return;}
@@ -223,10 +242,14 @@ class Session {
     window.MUISLinkShortcuts?.start(this);
     window.MUISLinkCommunication?.start(this);window.MUISLinkTransfers?.start(this);window.MUISLinkRecording?.start(this);window.MUISLinkAudio?.start(this);
     window.MUISLinkDiagnostics?.start(this);
+    if(!this.host)showPip();
   }
   route(text){
     if(this.host)$('waitText').textContent=(this.control?'Mouse and keyboard enabled':'Viewing only')+' · '+text+'. Press Ctrl+Alt+End to stop.';
-    else $('route').textContent=text;
+    else {
+      if(text==='Relay')this.relayStarted=performance.now();
+      $('route').textContent=text;
+    }
   }
   capture(){if(current===this&&this.state==='live'){this.captureStarted=performance.now();bridge.postMessage(this.media.preset==='balanced'?'capture':'capture:'+this.media.preset);}}
   async frame(base64){
@@ -251,6 +274,55 @@ if(bridge)bridge.addEventListener('message',e=>{
   if(s.state==='consent'&&m==='allow:'+s.requested)s.live(s.requested);
   if(s.state==='live'&&m.startsWith('frame:'))s.frame(m.slice(6)).catch(()=>s.fail('Screen capture interrupted. Sharing stopped. Create a new invite to share again.'));
 });
+const pipHome='https://muislink.invalid/';
+let pipPort=null,pipReady=false;
+function pipViewer(s){
+  return !!s&&current===s&&!s.host&&s.state==='live'&&window.muislinkActive&&
+    !$('remote').hidden&&pipReady&&location.href===pipHome;
+}
+function showPip(){
+  $('pip').hidden=!pipViewer(current);
+  $('pip').disabled=!!current?.pip;
+}
+function resetPip(s,failed=false){
+  clearTimeout(s.pipTimer);
+  const restore=s.pip&&current===s;
+  s.pip=null;$('remote').classList.remove('miniature');
+  $('pipStatus').hidden=!failed;
+  $('pipStatus').textContent=failed?'Picture-in-picture unavailable. Try again.':'';
+  showPip();
+  if(restore){window.MUISLinkPointer?.start();window.MUISLinkShortcuts?.start(s);$('pip').focus();}
+}
+window.muislinkPip=on=>{
+  const s=current;
+  if(!pipViewer(s)||!s.pip)return false;
+  if(on===false){resetPip(s);return true;}
+  if(on!==true||s.pip!=='pending'||document.hidden)return false;
+  clearTimeout(s.pipTimer);s.pip='active';$('remote').classList.add('miniature');return true;
+};
+if(window===window.top&&location.href===pipHome&&!bridge)window.addEventListener('message',e=>{
+  if(pipPort||location.href!==pipHome||e.source!==null||e.data!=='muislink-pip-v1'||e.ports.length!==1)return;
+  const port=pipPort=e.ports[0];
+  port.onmessage=event=>{
+    if(port!==pipPort||location.href!==pipHome)return;
+    if(event.data==='pip:ready'){pipReady=true;showPip();}
+    if(event.data==='pip:error'&&pipViewer(current)&&current.pip)resetPip(current,true);
+  };
+});
+$('pip').onclick=e=>{
+  const s=current;
+  if(!e.isTrusted||!pipViewer(s)||s.pip||document.hidden)return;
+  window.MUISLinkPointer?.stop(); // Cancel timers and enqueue a held drag release first.
+  if(current!==s)return;
+  s.inputEpoch=(s.inputEpoch||0)+1;s.pip='pending';
+  window.MUISLinkShortcuts?.stop();$('ime').blur();$('ime').value='';
+  window.MUISLinkCommunication?.disableClipboard?.(s);
+  if(current!==s)return;
+  $('pipStatus').hidden=true;showPip();
+  s.pipTimer=setTimeout(()=>{if(current===s&&s.pip==='pending')resetPip(s,true);},5000);
+  try{pipPort.postMessage('pip:enter');}catch{resetPip(s,true);}
+};
+window.addEventListener('pagehide',()=>{pipPort?.close();pipPort=null;pipReady=false;});
 function begin(host){
   if(current||host&&!bridge)return;
   if(navigator.onLine===false){notice(offlineMessage(host),true);return;}

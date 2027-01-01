@@ -8,6 +8,9 @@ class MediaRoute {
     if(this.host)this.canvas.width=this.canvas.height=1;
     this.ctx=this.canvas.getContext('2d',{alpha:false});this.video=document.getElementById('video');
     this.lastFrame=-Infinity;this.relayClock=-Infinity;this.relayMs=50;this.pending=null;
+    this.captureDue=-Infinity;this.lastCapStart=-Infinity;this.lastCapDelay=50;
+    this.lastWait=0;this.lastTarget=-Infinity;this.coarseTimer=false;
+    this.paceTimer=null;this.paceResolve=null;this.paceSeq=0;
     this.stream=null;this.track=null;this.manualPush=false;
     this.preset='balanced';this.floorMs=50;this.routeGeneration=0;
     this.lastPaint=null;this.skipped=false;
@@ -18,7 +21,10 @@ class MediaRoute {
     if(this.dead||this.rtcLive===on)return;
     this.rtcLive=on;this.owner.route(on?'WebRTC':'Relay');
     if(!this.host){this.routeGeneration++;this.pending=null;this.skipped=false;}
-    else if(!on){this.lastFrame=-Infinity;this.relayClock=-Infinity;this.relayMs=this.floorMs;}
+    else{
+      this.resetCapture();
+      if(!on){this.lastFrame=-Infinity;this.relayClock=-Infinity;this.relayMs=this.floorMs;}
+    }
     if(!this.host){this.video.hidden=!on;this.canvas.hidden=on;this.owner.send(1,{op:'route',on});}
   }
   monitor(){
@@ -42,17 +48,75 @@ class MediaRoute {
       const previous=this.floorMs;
       this.floorMs=name==='speed'?34:name==='detail'?80:50;
       this.relayMs=this.relayMs===previous?this.floorMs:Math.max(this.floorMs,this.relayMs);
+      if(changed)this.resetCapture();
       const track=this.track||this.stream?.getVideoTracks()[0];
       if(track)track.contentHint=name==='speed'?'motion':'detail';
     }
     return true;
   }
-  captureDelay(){return this.rtcLive?1000/(this.preset==='detail'?20:30):this.relayMs;}
+  cancelPace(){
+    this.paceSeq++;
+    if(this.paceTimer!==null){clearTimeout(this.paceTimer);this.paceTimer=null;}
+    if(this.paceResolve){const r=this.paceResolve;this.paceResolve=null;r();}
+  }
+  resetCapture(){
+    this.cancelPace();
+    this.captureDue=-Infinity;this.lastCapStart=-Infinity;this.lastTarget=-Infinity;this.lastWait=0;
+  }
+  planCapture(){
+    const p=this.relayMs,st=this.owner?.captureStarted;
+    if(!this.host||this.rtcLive||!Number.isFinite(st))return null;
+    if(st===this.lastCapStart)return Number.isFinite(this.captureDue)?this.captureDue:null;
+    this.lastCapStart=st;
+    if(Number.isFinite(this.lastTarget)&&this.lastWait>=32){
+      const late=st-this.lastTarget;
+      if(late>=4&&late<=25)this.coarseTimer=true;
+    }
+    if(p>this.floorMs){
+      this.captureDue=-Infinity;this.lastTarget=-Infinity;this.lastWait=0;this.lastCapDelay=p;
+      return null;
+    }
+    // Keep relay captures locked to the target cadence grid so timer overshoot
+    // cannot compound into lower FPS, while staying inside GCRA admission bounds.
+    let next=this.captureDue+p;
+    if(!Number.isFinite(this.captureDue)||st>=next||st<this.captureDue-p)next=st+p;
+    if(Number.isFinite(this.relayClock)){
+      const safe=Math.min(st+p,this.relayClock+p-Math.min(25,Math.floor(this.floorMs*0.5)));
+      if(next<safe)next=safe;
+    }
+    this.captureDue=next;
+    this.lastCapDelay=Math.max(0,next-st);
+    return next;
+  }
+  async pace(next){
+    if(!this.coarseTimer||next===null||typeof setTimeout!=='function'||typeof clearTimeout!=='function'||this.dead||this.rtcLive||this.relayMs>this.floorMs)return;
+    const seq=++this.paceSeq;
+    // Split waits above the 32 ms coarse-timer threshold into short hops so
+    // both this wait and Session.frame's final setTimeout stay high-resolution.
+    while(!this.dead&&!this.rtcLive&&this.relayMs<=this.floorMs&&this.paceSeq===seq){
+      const rem=next-performance.now();
+      if(rem<=30)break;
+      const hop=Math.min(24,Math.max(1,Math.floor(rem-22)));
+      await new Promise(resolve=>{
+        this.paceResolve=resolve;
+        this.paceTimer=setTimeout(()=>{this.paceTimer=null;this.paceResolve=null;resolve();},hop);
+      });
+    }
+  }
+  captureDelay(){
+    if(this.rtcLive)return 1000/(this.preset==='detail'?20:30);
+    const next=this.planCapture();
+    if(next===null)return this.relayMs;
+    const now=performance.now();
+    this.lastWait=Math.max(0,next-now);
+    this.lastTarget=now+this.lastWait;
+    return this.lastCapDelay;
+  }
   relay(data){
     const now=performance.now();
     // Drop before encryption so authenticated packet counters stay contiguous.
     if(this.owner.queued>=2||this.owner.ws.bufferedAmount>=Math.min(256000,Math.max(32768,data.byteLength))){
-      this.relayMs=Math.min(400,Math.ceil(this.relayMs*1.5));return;
+      this.relayMs=Math.min(400,Math.ceil(this.relayMs*1.5));this.resetCapture();return;
     }
     // Virtual-clock (GCRA) pacer: absorb capture-duration jitter without exceeding
     // target cadence or accumulating burst credits across idle periods.
@@ -65,9 +129,11 @@ class MediaRoute {
   async frame(data){
     if(this.dead||(!this.host&&this.rtcLive))return;
     if(this.host){
+      this.cancelPace();
       if(!this.rtcLive)this.relay(data);
+      const next=!this.rtcLive?this.planCapture():null;
       // Only the WebRTC source needs a local bitmap. Prime it once before offering.
-      if(this.relayOnly||(!this.stream&&this.canvas.width>1))return;
+      if(this.relayOnly||(!this.stream&&this.canvas.width>1)){await this.pace(next);return;}
     }
     if(this.busy){this.pending=data;return;}
     this.busy=true;
@@ -184,5 +250,5 @@ class MediaRoute {
     // serializes encryption and delivery across video route changes.
     this.owner.send(3,m);
   }
-  close(){this.dead=true;this.pending=null;clearInterval(this.timer);this.reset();this.canvas.width=this.canvas.height=1;}
+  close(){this.dead=true;this.pending=null;this.cancelPace();clearInterval(this.timer);this.reset();this.canvas.width=this.canvas.height=1;}
 }

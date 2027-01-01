@@ -4,9 +4,13 @@
 
 [![CI](https://github.com/muisdevop/muislink/actions/workflows/ci.yml/badge.svg)](https://github.com/muisdevop/muislink/actions/workflows/ci.yml) [![Downloads](https://img.shields.io/github/downloads/muisdevop/muislink/total)](https://github.com/muisdevop/muislink/releases)
 
-Lightweight, attended remote desktop for Windows and Android. MUISLink v0.3.1 shares one approved Windows display with one Windows or Android viewer. Video uses WebRTC with encrypted WebSocket fallback; remote input uses the ordered encrypted WebSocket in either route. Android is viewer-only.
+Lightweight, attended remote desktop for Windows and Android. The MUISLink v0.4.0 development prerelease shares one approved Windows display with one Windows or Android viewer. Video uses WebRTC with encrypted WebSocket fallback; remote input uses the ordered encrypted WebSocket in either route. Android is viewer-only.
 
-## v0.3.1 development prerelease
+## v0.4.0 development prerelease (code 7)
+
+This release adds [optional clipboard sync](#clipboard-sync), Windows tray controls and Android picture-in-picture. Physical Android testing verified floating video, input isolation and host-initiated shutdown. Clipboard automation was tested with synthetic clipboards.
+
+### Remote desktop features
 
 The viewer has a collapsible mouse toolbar and clearer disconnect guidance. A physical Android test build passed a 125-second session using synthetic Windows frames over an ADB tunnel. See [feature matrix](FEATURE_MATRIX.md), [changelog](CHANGELOG.md), and [competitive scorecard](COMPETITIVE_SCORECARD.md). No measured competitive lead has been established.
 
@@ -19,7 +23,7 @@ The viewer has a collapsible mouse toolbar and clearer disconnect guidance. A ph
 
 For self-hosting, the supplied Compose deployment provides browser-first administration at `/admin`, including connection settings, Pingtern monitoring and AppCDN credentials, without routine `.env` editing. Follow [administration](ADMIN.md) and [Coolify setup](COOLIFY.md) for persistent storage, protected bootstrap, TLS and network restrictions. Configure an external Pingtern HTTP check for `/healthz`; an optional push heartbeat is configured in the dashboard. AppCDN settings enable manual update checks and do not publish releases.
 
-**[Download v0.3.1](https://github.com/muisdevop/muislink/releases/tag/v0.3.1)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
+**[Download v0.4.0](https://github.com/muisdevop/muislink/releases/tag/v0.4.0)** · [Deploy on Coolify](COOLIFY.md) · [Docker Compose](docker-compose.yml) · [Protocol](SPEC.md) · [Verification](VERIFICATION.md) · [Security](SECURITY.md)
 
 ## Session verification
 
@@ -27,14 +31,14 @@ In v0.3.0 the Android API 37 emulator sustained 75.745 seconds of viewing with 9
 
 **Operators must redeploy the backend** to get the separate WebSocket heartbeat loop. Drain sessions first because restarting invalidates active invites and sessions. Check `/healthz`, then pair with a new invite. Updating clients alone leaves the old server behavior in place.
 
-## v0.3.1 downloads
+## v0.4.0 downloads
 
 | Component | Platform | Download |
 | --- | --- | --- |
-| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.3.1/MUISLink.exe) |
-| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.3.1/MUISLinkViewer.apk) |
-| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.3.1/MUISLinkServer.exe) |
-| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.3.1/MUISLink-0.3.1-windows-android.zip) |
+| Desktop host and viewer | Windows x64 | [MUISLink.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLink.exe) |
+| Mobile viewer and controller | Android 8+ | [MUISLinkViewer.apk](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLinkViewer.apk) |
+| Signaling and relay server | Windows x64 | [MUISLinkServer.exe](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLinkServer.exe) |
+| Complete bundle with notices | Windows and Android | [Download ZIP](https://github.com/muisdevop/muislink/releases/download/v0.4.0/MUISLink-0.4.0-windows-android.zip) |
 | Containerized backend | Linux | [Coolify deployment guide](COOLIFY.md) |
 
 > **Development prerelease.** Windows executables are unsigned and Android uses a development signature. Use trusted test devices and restricted networks. Review the [verification report](VERIFICATION.md) before deployment.
@@ -71,15 +75,25 @@ After the host grants control, tap **?** for gesture help. Swipe the controls si
 - Select **Drag**, slide one finger and lift to release. Scroll vertically with two fingers or use the arrow buttons. **Left**, **Right click** and **Double click** act at the pointer.
 - Pinch or use **+** and **−** to zoom locally. Select **Pan** to move the enlarged view and **Fit** to reset. These viewing tools also work in view-only sessions.
 - Use **Keyboard** to type. Open **Shortcuts** for Ctrl+C/V/X/A/Z/Y/F, arrows, Home, End, Page Up, Page Down and Delete. Copy and paste operate on the Windows host's clipboard.
-- Open **Chat** on either compatible client, including in view-only sessions. Type or paste a message and choose **Send chat** or **Share text**. The recipient can choose **Copy text**. Clipboard contents never sync automatically. Session messages clear on disconnect, but copied text can remain on the recipient's device.
+- Open **Chat** on either compatible client, including in view-only sessions. Type or paste a message and choose **Send chat** or **Share text**. The recipient can choose **Copy text**. This manual fallback works without enabling sync. If copying selects the text, use the device’s Copy command or Ctrl+C. Session messages clear on disconnect, but copied text can remain on the recipient's device.
 
-Android requests that the screen stay awake only while the live viewer is visible and resumed. Waiting for approval allows normal sleep. Leaving the app can end the session when Android stops the activity.
+### Clipboard sync
+
+1. In an approved view-only or control session, open **Chat** on both compatible devices. Sync starts off. Choose **Enable clipboard sync (both directions)** and confirm locally on each device. Wait until both show **Sync on**.
+2. Copy new plain text. It can replace the other device’s clipboard, including while the Windows window is hidden. Avoid copying secrets. Sync skips duplicate or invalid text and limits each direction to eight updates per 10 seconds and 16,384 UTF-16 code units per copy. Files and images never sync automatically.
+3. Choose **Disable clipboard sync (both directions)** on either device or end the session to stop. This cannot erase earlier copies. To send one item without sync, paste it into **Chat**, choose **Share text** and have the recipient select **Copy text**.
+
+### Windows tray and Android picture-in-picture
+
+On Windows, right-click the MUISLink notification icon and choose **Minimize to tray**. Sharing can continue. Click the icon to restore the window or use **Stop sharing**, **Stop session** or **Exit MUISLink** in the tray menu. Hiding the window stops system audio and cancels recording.
+
+On Android, keep MUISLink in the foreground and focused for clipboard access. Losing focus can revoke sync. Select **Picture-in-picture** (PiP) in the live viewer on supported devices to keep video visible while using another app. Requesting PiP disables clipboard sync and suspends remote input. Use **Stop** in the PiP controls to disconnect. Expand the viewer to interact again and re-enable sync on both devices if needed. Android settings can block PiP. There is no invisible background service. Stopping the activity can end the session. Android requests an awake screen only during visible, resumed live viewing.
 
 ### Checking a slow screen update
 
 Open **Connection diagnostics** during motion. Record route, FPS, resolution, transfer rate, duration and round-trip time if available. Host FPS counts encoded frames. Viewer FPS counts decoded WebRTC frames or received relay frames. Neither the local pointer nor network round-trip time measures how long a click takes to appear in the returned image.
 
-Windows captures on a worker thread. WebRTC requests 30 FPS from the canvas. Actual delivery depends on both devices and the network. The JPEG relay adapts to congestion. Compare the same action in a fresh session with **Use encrypted relay only** enabled. If the image freezes, note whether the session ends or stays connected, the elapsed time and any phone lock or network change. Keep invites and screen contents out of reports.
+Windows captures on a worker thread. WebRTC requests 30 FPS from the canvas. Actual delivery depends on both devices and the network. The JPEG relay slows under congestion and discards stale frames as it recovers. A host capture stall or a relay viewer that stops drawing frames for more than 15 seconds can end the session even when heartbeats arrive. Reconnect with a fresh invite and approval. Compare the same action in a fresh session with **Use encrypted relay only** enabled. If the image freezes, note whether the session ends or stays connected, the elapsed time and any phone lock or network change. Keep invites and screen contents out of reports.
 
 ## Self-hosting
 

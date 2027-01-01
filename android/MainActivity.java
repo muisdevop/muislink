@@ -1,6 +1,16 @@
 package app.muislink.viewer;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import java.nio.charset.StandardCharsets;
 import android.os.Bundle;
 import android.app.AlertDialog;
 import android.graphics.Color;
@@ -202,8 +212,8 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){
-            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){closeDocuments();}
-            @Override public void onPageFinished(WebView v,String url){if(HOME.equals(url))connectDocuments();}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){closeDocuments();closeControls();if(miniature)finish();}
+            @Override public void onPageFinished(WebView v,String url){if(HOME.equals(url)){connectDocuments();connectControls();}}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 if(r.isForMainFrame() && HOME.equals(r.getUrl().toString())) {
@@ -216,15 +226,269 @@ public final class MainActivity extends Activity {
             private WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",403,"Denied",null,new ByteArrayInputStream(new byte[0]));}
             @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){
                 stopViewerChecks();
-                closeDocuments();
+                closeDocuments();closeControls();
                 ((FrameLayout)v.getParent()).removeView(v);v.destroy();web=null;finish();return true;
             }
         });
+        IntentFilter events=new IntentFilter(stopAction);
+        events.addAction(Intent.ACTION_SCREEN_OFF);
+        if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(receiver,events,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(receiver,events);
         web.loadUrl(HOME);
     }
+    private WebMessagePort pipPort,clipPort;
+    private ClipboardManager.OnPrimaryClipChangedListener listener;
+    private AlertDialog prompt;
+    private int clipEpoch;
+    private boolean pending,approved;
+    private String echo;
+    private long listeningSince;
+    private boolean debugBuild(){return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;}
+    private ClipboardManager clipboard(){
+        if(debugBuild())throw new IllegalStateException();
+        return getSystemService(ClipboardManager.class);
+    }
+    private final Runnable consentTimeout=()->revokeClipboard(false);
+    private void clipReply(String text){
+        if(clipPort!=null && local())clipPort.postMessage(new WebMessage(text));
+    }
+    private void revokeClipboard(boolean acknowledge){
+        boolean notify=acknowledge || pending || listener!=null;
+        handler.removeCallbacks(consentTimeout);
+        clipEpoch++;pending=false;approved=false;echo=null;
+        if(prompt!=null){AlertDialog old=prompt;prompt=null;old.dismiss();}
+        if(listener!=null){
+            try{clipboard().removePrimaryClipChangedListener(listener);}catch(RuntimeException unavailable){/* Epoch invalidates queued callbacks. */}
+            listener=null;
+        }
+        if(notify)clipReply("clipboard:disabled");
+    }
+    private void clipboardMessage(String message){
+        if("clipboard:disable".equals(message)){revokeClipboard(true);return;}
+        if(debugBuild() || !foreground()){revokeClipboard(true);return;}
+        if("clipboard:enable".equals(message)){
+            if(pending || listener!=null)return;
+            pending=true;
+            int epoch=++clipEpoch;
+            web.evaluateJavascript(CLIP_REQUESTED,result->{
+                if(epoch!=clipEpoch)return;
+                if(!foreground() || !"true".equals(result)){revokeClipboard(true);return;}
+                prompt=new AlertDialog.Builder(this).setTitle("Share new clipboard text?")
+                    .setMessage("Once both sides agree, new plain text you copy can go to the other device and incoming text can replace your clipboard. Avoid copying secrets. Leaving this window turns sharing off.")
+                    .setNegativeButton("Cancel",(d,n)->revokeClipboard(true))
+                    .setOnCancelListener(d->revokeClipboard(true))
+                    .setPositiveButton("Allow",(d,n)->{if(epoch==clipEpoch)approved=true;}).create();
+                prompt.setOnDismissListener(d->{
+                    if(epoch!=clipEpoch)return;
+                    prompt=null;
+                    if(!approved){revokeClipboard(true);return;}
+                    handler.postDelayed(consentTimeout,1500);
+                    enableAfterFocus();
+                });
+                prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                prompt.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused->{
+                    if(!focused && epoch==clipEpoch && prompt!=null && prompt.isShowing() && !approved)revokeClipboard(true);
+                });
+                try{prompt.show();}catch(RuntimeException unavailable){revokeClipboard(true);}
+            });
+            return;
+        }
+        String prefix="clipboard:write:";
+        if(listener==null || message==null || !message.startsWith(prefix) || message.length()>prefix.length()+65536){clipReply("clipboard:error");return;}
+        withConsent(clipEpoch,()->{
+            String text=decodeText(message.substring(prefix.length()));
+            echo=text;
+            clipboard().setPrimaryClip(ClipData.newPlainText("MUISLink",text));
+        });
+    }
+    private void enableAfterFocus(){
+        if(!approved || prompt!=null || !foreground())return;
+        approved=false;
+        int epoch=clipEpoch;
+        web.evaluateJavascript(CLIP_REQUESTED,result->{
+            if(epoch!=clipEpoch)return;
+            if(!foreground() || !"true".equals(result)){revokeClipboard(true);return;}
+            handler.removeCallbacks(consentTimeout);
+            listeningSince=System.currentTimeMillis();
+            listener=()->withConsent(epoch,this::newClipboardText);
+            try{clipboard().addPrimaryClipChangedListener(listener);}
+            catch(RuntimeException denied){clipReply("clipboard:error");revokeClipboard(true);return;}
+            pending=false;clipReply("clipboard:enabled");
+        });
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)enableAfterFocus();
+        else if(prompt==null)revokeClipboard(false);
+    }
+    private void withConsent(int epoch,Runnable action){
+        if(epoch!=clipEpoch || listener==null || !foreground())return;
+        web.evaluateJavascript(CLIP_ALLOWED,result->{
+            if(epoch!=clipEpoch || listener==null || !foreground() || !"true".equals(result))return;
+            try{action.run();}catch(RuntimeException invalid){clipReply("clipboard:error");}
+        });
+    }
+    private static String decodeText(String encoded){
+        if(encoded.isEmpty() || encoded.length()>65536)throw new IllegalArgumentException();
+        byte[] bytes=java.util.Base64.getDecoder().decode(encoded);
+        String text=new String(bytes,StandardCharsets.UTF_8);
+        if(!validText(text) || !encoded.equals(java.util.Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8))))throw new IllegalArgumentException();
+        return text;
+    }
+    private static boolean validText(String text){
+        return !text.isEmpty() && text.length()<=16384 && text.indexOf(0)<0 && StandardCharsets.UTF_8.newEncoder().canEncode(text);
+    }
+    private void newClipboardText(){
+        // Inspect metadata first, then recheck the actual clip in case it changed.
+        ClipDescription metadata=clipboard().getPrimaryClipDescription();
+        if(metadata==null || sensitive(metadata) || metadata.getTimestamp()<=listeningSince)return;
+        ClipData data=clipboard().getPrimaryClip();
+        if(data==null || data.getItemCount()!=1)return;
+        ClipDescription description=data.getDescription();
+        if(description.getTimestamp()<=listeningSince || description.getMimeTypeCount()!=1 ||
+            !ClipDescription.MIMETYPE_TEXT_PLAIN.equals(description.getMimeType(0)))return;
+        if(sensitive(description) || description.getTimestamp()!=metadata.getTimestamp())return;
+        ClipData.Item item=data.getItemAt(0);
+        if(item.getHtmlText()!=null || item.getUri()!=null || item.getIntent()!=null || !(item.getText() instanceof String))return;
+        String text=(String)item.getText();
+        if(!validText(text) || text.equals(echo))return;
+        echo=text;
+        clipReply("clipboard:changed:"+Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8),Base64.NO_WRAP));
+    }
+    private static boolean sensitive(ClipDescription description){
+        // Literal works on API 30, before the public constant was introduced.
+        return description.getExtras()!=null && description.getExtras().containsKey("android.content.extra.IS_SENSITIVE");
+    }
+    private boolean miniature;
+    private final Runnable verifyPip=this::verifyTransition;
+    private void verifyTransition(){
+        if(!miniature || isFinishing() || isInPictureInPictureMode())return;
+        if(!resumed || !local() || !hasWindowFocus() || !unlocked()){endViewing();return;}
+        failPip();
+        stopViewerChecks();handler.post(checkViewer);
+    };
+    private final String stopAction="app.muislink.STOP."+java.util.UUID.randomUUID();
+    private PendingIntent stopIntent;
+    private boolean unlocked(){
+        return getSystemService(android.os.PowerManager.class).isInteractive() &&
+            !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+    }
+    private boolean foreground(){
+        return local() && resumed && !miniature && !isInPictureInPictureMode() &&
+            hasWindowFocus() && web.isShown() && unlocked();
+    }
+    private final BroadcastReceiver receiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) ||
+                (stopAction.equals(intent.getAction()) && miniature))endViewing();
+        }
+    };
+    private void endViewing(){
+        cancelPipChecks();stopViewerChecks();revokeClipboard(false);
+        if(local())web.evaluateJavascript("if(window.muislinkStop)window.muislinkStop()",null);
+        if(miniature || isInPictureInPictureMode())finish();
+    }
+    private void connectControls(){
+        if(!local() || clipPort!=null)return;
+        WebMessagePort[] clip=web.createWebMessageChannel();clipPort=clip[0];
+        clipPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+            @Override public void onMessage(WebMessagePort p,WebMessage m){
+                if(p==clipPort && local())clipboardMessage(m.getData());
+            }
+        });
+        web.postWebMessage(new WebMessage("muislink-clipboard-v1",new WebMessagePort[]{clip[1]}),Uri.parse(HOME));
+        if(!debugBuild())clipReply("clipboard:ready");
+        if(!getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        WebMessagePort[] pip=web.createWebMessageChannel();pipPort=pip[0];
+        pipPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+            @Override public void onMessage(WebMessagePort p,WebMessage m){
+                if(p!=pipPort || !"pip:enter".equals(m.getData()))return;
+                if(foreground())enterViewerPip();
+                else if(local())p.postMessage(new WebMessage("pip:error"));
+            }
+        });
+        web.postWebMessage(new WebMessage("muislink-pip-v1",new WebMessagePort[]{pip[1]}),Uri.parse(HOME));
+        pipPort.postMessage(new WebMessage("pip:ready"));
+    }
+    private void closeControls(){
+        if(clipPort!=null){clipPort.close();clipPort=null;}
+        if(pipPort!=null){pipPort.close();pipPort=null;}
+        revokeClipboard(false);
+    }
+    private void enterViewerPip(){
+        revokeClipboard(false);
+        WebMessagePort source=pipPort;
+        miniature=true;
+        int attempt=++pipGeneration;
+        handler.postDelayed(pipTimeout,4000);
+        web.evaluateJavascript(PIP_ENTER,result->{
+            if(attempt!=pipGeneration || source!=pipPort || !miniature || isFinishing())return;
+            handler.removeCallbacks(pipTimeout);
+            if("true".equals(result) && resumed && local() && hasWindowFocus() && unlocked() && web.isShown()){
+                try{
+                    stopIntent=PendingIntent.getBroadcast(this,0,new Intent(stopAction).setPackage(getPackageName()),PendingIntent.FLAG_IMMUTABLE);
+                    RemoteAction stop=new RemoteAction(android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),"Stop","Stop session",stopIntent);
+                    PictureInPictureParams.Builder params=new PictureInPictureParams.Builder().setActions(Collections.singletonList(stop));
+                    if(android.os.Build.VERSION.SDK_INT>=33)params.setCloseAction(stop);
+                    if(enterPictureInPictureMode(params.build())){
+                        stopViewerChecks();handler.postDelayed(verifyPip,2500);handler.post(checkPip);return;
+                    }
+                }catch(RuntimeException denied){/* Device policy or user settings can disable PiP. */}
+            }
+            failPip();
+        });
+    }
+    private int pipGeneration;
+    private final Runnable pipTimeout=this::endViewing;
+    private void cancelPipChecks(){
+        pipGeneration++;
+        handler.removeCallbacks(verifyPip);
+        handler.removeCallbacks(checkPip);
+        handler.removeCallbacks(pipTimeout);
+    }
+    private void failPip(){
+        clearPip();
+        // The client restores input and shows the error while its request is still active.
+        if(local() && pipPort!=null)pipPort.postMessage(new WebMessage("pip:error"));
+    }
+    private void clearPip(){
+        cancelPipChecks();
+        if(stopIntent!=null){stopIntent.cancel();stopIntent=null;}
+        miniature=false;
+    }
+    private void restoreViewer(){
+        clearPip();
+        if(local())web.evaluateJavascript("if(window.muislinkPip)window.muislinkPip(false)",null);
+    }
+    private final Runnable checkPip=this::checkMiniature;
+    private void checkMiniature(){
+        if(!miniature || isFinishing())return;
+        if(!local() || !unlocked() || !web.isShown()){endViewing();return;}
+        int attempt=pipGeneration;
+        handler.postDelayed(pipTimeout,4000);
+        web.evaluateJavascript(LIVE_VIEWER,result->{
+            if(attempt!=pipGeneration || !miniature || isFinishing())return;
+            handler.removeCallbacks(pipTimeout);
+            if(!"true".equals(result) || !unlocked())endViewing();
+            else handler.postDelayed(checkPip,500);
+        });
+    }
+    @Override public void onPictureInPictureModeChanged(boolean active,android.content.res.Configuration config){
+        super.onPictureInPictureModeChanged(active,config);
+        if(active){if(!miniature || !unlocked())endViewing();}
+        else if(miniature && resumed && unlocked()){
+            restoreViewer();stopViewerChecks();handler.post(checkViewer);
+        }
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){return miniature || isInPictureInPictureMode() || super.dispatchTouchEvent(e);}
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e){return miniature || isInPictureInPictureMode() || super.dispatchKeyEvent(e);}
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e){return miniature || isInPictureInPictureMode() || super.dispatchGenericMotionEvent(e);}
     // A connection awaiting approval must still allow normal display timeout.
     private static final String LIVE_VIEWER =
         "window.muislinkActive === true && !document.hidden && current?.state === 'live' && !current.host && document.getElementById('remote')?.hidden === false";
+    private static final String CLIP_REQUESTED=LIVE_VIEWER+" && typeof window.muislinkClipboardRequested === 'function' && window.muislinkClipboardRequested() === true";
+    private static final String CLIP_ALLOWED=LIVE_VIEWER+" && typeof window.muislinkClipboardAllowed === 'function' && window.muislinkClipboardAllowed() === true";
+    private static final String PIP_ENTER=LIVE_VIEWER+" && typeof window.muislinkPip === 'function' && window.muislinkPip(true) === true";
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private int generation;
     private final Runnable checkViewer = this::checkViewer;
@@ -234,7 +498,8 @@ public final class MainActivity extends Activity {
 
     private void checkViewer() {
         WebView view = web;
-        if (view == null) return;
+        if (view == null || !resumed) return;
+        if(!unlocked()){endViewing();return;}
         int token = ++generation;
         // Retry a stalled renderer without letting an old reply renew the flag.
         handler.postDelayed(checkViewer, 2000);
@@ -260,12 +525,17 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        resumed=true;processResult();
+        resumed=true;
+        if(!unlocked()){endViewing();return;}
+        if(isInPictureInPictureMode())return;
+        if(miniature)restoreViewer();
+        processResult();
         handler.post(checkViewer);
     }
     @Override protected void onPause() {
         stopViewerChecks();
-        resumed=false;
+        resumed=false;revokeClipboard(false);
+        if(!unlocked())endViewing();
         if(job==null||job.request==0){finishJob(null);reply("background","");}
         super.onPause();
     }
@@ -276,6 +546,18 @@ public final class MainActivity extends Activity {
             else finish();
         });
     }
-    @Override protected void onStop(){if(web!=null)web.evaluateJavascript("if(window.muislinkStop)window.muislinkStop()",null);super.onStop();}
-    @Override protected void onDestroy(){stopViewerChecks();closeDocuments();if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onStop(){
+        revokeClipboard(false);
+        if(web!=null)web.evaluateJavascript("if(window.muislinkStop)window.muislinkStop()",null);
+        if(miniature || isInPictureInPictureMode())finish();
+        super.onStop();
+    }
+    @Override protected void onDestroy(){
+        unregisterReceiver(receiver);
+        cancelPipChecks();
+        if(stopIntent!=null)stopIntent.cancel();
+        stopViewerChecks();closeControls();closeDocuments();
+        if(web!=null){web.stopLoading();web.destroy();web=null;}
+        super.onDestroy();
+    }
 }

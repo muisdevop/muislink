@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 development prerelease (code 7)
+
+- Added [two-way plain-text clipboard sync](README.md#clipboard-sync) with confirmation on both devices, limits and revocation. Manual sharing remains available. Files and images are excluded.
+- Added Windows notification-area controls and an explicit Android picture-in-picture viewer. Android clipboard access requires foreground focus. PiP blocks remote input and disables sync.
+- Added checks for stalled capture and relay rendering, and adjusted JPEG relay pacing and stale-frame handling. The reported one-minute disconnect remains unexplained. No competitive lead has been measured.
+- Updated the package target to `MUISLink-0.4.0-windows-android.zip` and [manual update checks](UPDATES.md) to code 7.
+
 ## v0.3.1 development prerelease
 
 - Improved relay frame scheduling under uneven capture times and added on-demand WebRTC frame delivery with a timed fallback.

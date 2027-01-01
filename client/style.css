@@ -8,6 +8,10 @@
 #toolsToggle[aria-expanded=true]::after{transform:rotate(45deg)}
 #toolsToggle[aria-expanded=true]{background:#89ead5;color:#102738}
 #remote #keys{order:-1}
+#remote.miniature{padding:0}
+#remote.miniature>:not(#stage),#remote.miniature #stage>:not(video):not(canvas){display:none!important}
+#remote.miniature #stage{pointer-events:none;outline:none}
+#pipStatus{white-space:normal;min-width:10em;color:#ffd7cf}
 #remote #keys button,#pointerBar button{scroll-margin-inline:8px}
 #remote #keys #direct{border:1px solid #89ead5}
 #remote #pointerBar button:focus-visible,#remote .toolbar button:focus-visible,#quality:focus-visible{outline:3px solid white;outline-offset:-4px;box-shadow:inset 0 0 0 5px #07141e}

@@ -1,4 +1,36 @@
-# MUISLink v0.3.1 development build
+# MUISLink v0.4.0 development prerelease
+
+Verified on 1 January 2027 using Windows x64, Edge WebView2 and a physical Android 11 viewer.
+
+## Build evidence
+
+| Artifact | Bytes | Verification |
+|---|---:|---|
+| MUISLink.exe | 502,784 | Windows x64, product version 0.4.0 |
+| MUISLinkViewer.apk | 70,230 | Version code 7, development APK v2/v3 signatures |
+| MUISLinkServer.exe | 8,534,528 | Backend build and Go tests passed |
+
+All four release and test clients contained the same bundled client HTML. The Android test package was separately identified as debuggable and the distribution APK was not debuggable. Windows executables remain unsigned.
+
+## Clipboard and multitasking
+
+- Synthetic Windows and Android clipboard adapter tests passed consent, revocation before and after encryption, Unicode validation, echo suppression, malformed-message rejection and cleanup. The Windows synthetic native harness passed tray, lock-registration, prompt and pending-copy checks. Android debug builds disable native clipboard access.
+- A physical Android 11 test sustained 125.655 seconds of encrypted relay viewing with 155 sampled motion changes. Direct tapping, Trackpad drag, intercepted Enter and view-only rejection passed. The floating window continued displaying all eight sampled changes with remote input blocked.
+- The original shutdown assertion incorrectly treated retained Android PiP action and wake-lock metadata as live resources. Offline regression fixtures now distinguish those records from active windows, focus and activity entries. A focused physical rerun verified host shutdown, eight changing PiP samples, zero matching live activities and windows after 1,065 ms, and complete test cleanup.
+- Repeat offline checks with `node tests/physical-android.cjs --check-guards`. The physical harness requires the reviewed test artifacts and the authorized, unlocked Wi-Fi debugging device. `--run-physical --pip` includes the sustained session. `--run-physical --pip-shutdown` isolates shutdown.
+- Real cross-device clipboard reads and writes, production tray interaction, Android behavior on other manufacturers and public-network performance remain unverified. Android clipboard synchronization requires foreground focus. PiP is visible viewing only.
+
+## Streaming and regression checks
+
+The synthetic Balanced jittered relay benchmark compared the v0.3.1 media implementation with the candidate over three runs of 25 trials. Mean p95 input-to-frame detection improved from 95.4 to 75.8 ms and sampled FPS increased from 17.4 to 19.9. The steady Balanced relay improved from 87.7 to 66.3 ms. Speed relay p95 increased from 60.0 to 62.9 ms and Speed WebRTC p95 increased from 86.7 to 91.4 ms. These measurements exclude physical input and display scanout.
+
+Repeat with `node tests/interactive-latency.cjs --baseline=v0.3.1 --runs=3 --trials=25` and again without the baseline option.
+
+Windows synthetic WebRTC, all 11 integrated feature checks, 23 session-feedback cases and 19 media, input-order and stall checks passed. Browser checks also covered chat, manual text sharing, picture-in-picture, four viewport sizes and update fixtures.
+
+The offline competitive scorer passes synthetic regression cases. No matched competitor measurements or verified competitive margin are available. See [scoring instructions](https://github.com/muisdevop/muislink/blob/v0.4.0/benchmarks/SCORING.md).
+
+# Historical MUISLink v0.3.1 development build
 
 The Windows x64 client is 423,936 bytes. The Android viewer is 62,038 bytes with version code 6 and verified development v2/v3 signatures. Windows executables remain unsigned.
 

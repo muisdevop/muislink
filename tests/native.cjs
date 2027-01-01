@@ -97,7 +97,7 @@ async function android(){
  let host,viewer;
  try{
   const server=launch('dist/MUISLinkServer.exe',['-listen','127.0.0.1:'+testPort]);await ready('http://127.0.0.1:'+testPort+'/healthz');assert.equal(server.exitCode,null);
-  host=await desktop(19331);viewer=usePhone?await android():await desktop(19332,true);
+  host=await desktop(19331);viewer=usePhone?await android():await desktop(19332);
   await host.evaluate(()=>{window.testEvents=[];chrome.webview.addEventListener('message',e=>{if(typeof e.data==='string'&&e.data.startsWith('observed:'))testEvents.push(e.data);});});
   await configure(host,true);await configure(viewer,false);
   await pair(host,viewer,'viewOnly');assert.equal(await viewer.locator('#keys').isVisible(),false);

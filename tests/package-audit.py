@@ -9,7 +9,7 @@ import re
 import zipfile
 from pathlib import Path
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 BUNDLE = f'MUISLink-{VERSION}-windows-android.zip'
 ARTIFACTS = ('MUISLink.exe', 'MUISLinkServer.exe', 'MUISLinkViewer.apk')
 DOCUMENTS = ('README.md', 'VERIFICATION.md', 'SPEC.md', 'COOLIFY.md',

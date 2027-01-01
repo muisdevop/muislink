@@ -1,6 +1,17 @@
 # MUISLink feature matrix and release checks
 
-**31 December 2026 · v0.3.0 development prerelease**
+**1 January 2027 · v0.4.0 development prerelease · code 7**
+
+These source observations supersede conflicting historical entries. See VERIFICATION.md for the current physical Android and synthetic test results. No measured competitive lead has been established.
+
+| Area | Candidate behavior | Checks still needed |
+|---|---|---|
+| [Clipboard](README.md#clipboard-sync) | Both devices opt in through Chat for new plain text only. Either can revoke. Up to 16,384 UTF-16 units per copy and eight updates per direction in 10 seconds. Manual sharing remains available. | Check denial, rate limits, echo suppression, focus loss, revocation and mixed versions on real devices. |
+| Windows tray | Explicit minimize, restore, stop and exit. Sharing can remain live while hidden. | Verify status, emergency stop and recovery after Explorer restarts. |
+| Android PiP | Explicit visible viewing on supported devices. No remote input or clipboard sync in PiP. Clipboard requires foreground focus. No hidden service. | Check denied PiP, expansion, dismissal, lock and stop across devices. |
+| Session and relay | Capture and relay rendering have separate progress checks. JPEG pacing adapts to congestion. | Measure recovery, latency and sustained delivery over real networks. The one-minute report remains unresolved. |
+
+### 31 December 2026 · v0.3.0 development prerelease
 
 The v0.3.0 source observations below supersede conflicting v0.2.0 and historical entries. They are not evidence of real-device verification or publication. The dated v0.2.0 results in [VERIFICATION.md](VERIFICATION.md) remain historical. No measured competitive lead is established; the [scorecard](COMPETITIVE_SCORECARD.md) is a proposed measurement protocol.
 
@@ -100,7 +111,7 @@ Direct and relay refer to video routes throughout these gates. Both use the same
 
 1. **S — SUI, WIN, Device.** Toggle a numbered color patch on host input. Film viewer action and returned patch together at ≥120 fps, excluding local cursor prediction. Compare baseline and candidate on identical devices, 1080p primary display and LAN ≤10 ms RTT. For W and physical A, run 100 clicks per confirmed direct and forced relay route after warmup. Report p50/p95, missing responses, delivered fps, CPU and bytes. Require no missing actions, p95 ≤150 ms direct and ≤250 ms relay, and no p95 regression. Repeat under 80 ms RTT and 1% loss, reporting separately. After removing congestion, current content must replace stale frames within 2 s. Mark unavailable routes untested.
 2. **G — SUI, AND, Device.** In direct mode hit a 3×3 target grid at 100% and 150% Windows scaling in portrait and landscape, fitted and zoomed. Synthetic coordinates must land within two host pixels of expected positions. Ignore letterbox taps. In pad mode a swipe moves without pressing, a tap clicks once, double-tap clicks twice, hold or a dedicated button right-clicks once, drag ends with one release, two-finger scrolling sends wheel events without clicks and pinch changes only local zoom. Repeat 20 times per gesture. Cancel, rotate, lose capture, change route and stop mid-drag. Require no stuck button, stray click or view-only input. Retest W mouse and wheel.
-3. **L — GO, SUI, AND, Device.** Join after 90 s and reject expired invites after 5 min. Run three 10 min foreground sessions per viewer and route both locally and through a trusted test proxy. Include 2 min without input with a 60 s phone sleep setting. Check changing frames and input at 65, 125 and 590 s. Require zero unexplained exits. Keep the display awake only during visible active use and restore normal sleep on exit. Lock and Home must revoke safely. Test paired expiry with shortened server timers and one real 2 h boundary run.
+3. **L — GO, SUI, AND, Device.** Join after 90 s and reject expired invites after 5 min. Run three 10 min foreground sessions per viewer and route both locally and through a trusted test proxy. Include 2 min without input with a 60 s phone sleep setting. Check changing frames and input at 65, 125 and 590 s. Require zero unexplained exits. Keep the display awake only during visible active use and restore normal sleep on exit. Verify disconnect on activity stop and test explicit visible PiP separately. Check that PiP suspends remote input, revokes clipboard sync and offers Stop. Test paired expiry with shortened server timers and one real 2 h boundary run.
 4. **R — SUI, WIN, AND, Device.** Drop media while signaling stays up. Require a newly numbered relay frame within 5 s and direct retry within 30 s on a restored reachable route. Forced relay must avoid ICE. Drop signaling or restart the backend and verify stop, button release, stale invite rejection and fresh approval. Never silently resume.
 5. **P — SUI, WIN, WIRE, Device.** Decline both UI and native prompts separately. Require zero frames before approval and zero accepted input in view-only on both routes, including unsolicited packets. During a drag test the banner and Ctrl+Alt+End separately. Require local revocation within 1 s, released input and no later capture. Verify denied access to protected surfaces does not trigger elevation.
 6. **D — SUI, GO, Device.** Inject expiry, capture failure, network loss and overload individually. Show route, last frame age and a reason matching the observed failure or explicitly unknown. Inspect opt-in diagnostic output for elapsed times and event categories only. Fail on invite, room ID, address, credential, payload, keystroke or screen content disclosure.
@@ -111,7 +122,7 @@ Direct and relay refer to video routes throughout these gates. Both use the same
 |---|---|
 | Q | SUI + Device — switch speed, balanced and detail during motion and static text. Confirm lower bytes in speed mode on the same clip, readable reference text in detail mode and unchanged target mapping. |
 | K | WIN + AND — enter composed Unicode, emoji across the current 128-unit boundary, navigation and Ctrl+C in a test editor. Require exact text once, released modifiers on blur and no transmission in view-only. |
-| B | WIRE + Device — deny by default, approve each direction separately, copy multiline Unicode once and revoke. No echo, background reads or writes after revocation. |
+| B | WIRE + Device — deny by default, confirm both directions on each device, copy multiline Unicode once and revoke from either end. Verify no echo, no Android clipboard access outside foreground focus and no further sync after revocation. |
 | C | SUI + AND — exchange simultaneous Unicode messages on both routes. Require ordered delivery per sender, literal markup, clear failure on disconnect and empty history next session. |
 | F | WIRE + Device — approve destination, transfer empty and 10 MiB fixtures both ways with matching hashes. Reject traversal, decline overwrite, cancel midway and verify no partial final file. Keep packets within server bounds. |
 | M | WIN + Device — switch between approved mixed-DPI displays including a negative origin. Verify corner hits, no unapproved pixels and paused input when the selected display is unplugged. |

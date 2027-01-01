@@ -1,7 +1,7 @@
 'use strict';
 // Synthetic action-to-returned-changed-frame interactive latency harness.
 // No real desktop capture or OS input injection. Loopback server + headless Edge.
-// Usage: node tests/interactive-latency.cjs [--baseline] [--runs=3] [--trials=25] [--filter=substr] [--json]
+// Usage: node tests/interactive-latency.cjs [--baseline[=ref]] [--runs=3] [--trials=25] [--filter=substr] [--json]
 const {chromium} = require('../.tools/browser/node_modules/playwright-core');
 const {spawn, execFileSync} = require('node:child_process');
 const {once} = require('node:events');
@@ -12,7 +12,8 @@ const assert = require('node:assert/strict');
 const {base, ready} = require('./session.cjs');
 
 const args = process.argv.slice(2);
-const baseline = args.includes('--baseline');
+const baselineArg = args.find(a => a === '--baseline' || a.startsWith('--baseline='));
+const baseline = baselineArg ? (baselineArg.includes('=') ? (baselineArg.slice(11) || 'v0.3.0') : 'v0.3.0') : '';
 const jsonOut = args.includes('--json');
 const strArg = name => {
   const hit = args.find(a => a.startsWith(`--${name}=`));
@@ -29,9 +30,10 @@ const FILTER = strArg('filter').toLowerCase();
 const origin = 'https://muislink.invalid';
 
 function buildHtml(useBaseline) {
+  const ref = useBaseline === true ? 'v0.3.0' : (typeof useBaseline === 'string' ? useBaseline : '');
   const read = name => {
-    if (useBaseline && name === 'media.js') {
-      return execFileSync('git', ['show', 'v0.3.0:client/media.js'], {cwd: base, encoding: 'utf8'}).replace(/\r\n/g, '\n');
+    if (ref && name === 'media.js') {
+      return execFileSync('git', ['show', `${ref}:client/media.js`], {cwd: base, encoding: 'utf8'}).replace(/\r\n/g, '\n');
     }
     return fs.readFileSync(path.join(base, 'client', name), 'utf8').replace(/\r\n/g, '\n');
   };
@@ -691,7 +693,7 @@ async function main() {
     const scenarios = FILTER ? allScenarios.filter(s => s.name.toLowerCase().includes(FILTER)) : allScenarios;
 
     const report = {
-      mode: baseline ? 'baseline (v0.3.0:client/media.js)' : 'candidate (working tree client/media.js)',
+      mode: baseline ? `baseline (${baseline}:client/media.js)` : 'candidate (working tree client/media.js)',
       node: process.version,
       platform: `${process.platform} ${process.arch}`,
       runs: RUNS,

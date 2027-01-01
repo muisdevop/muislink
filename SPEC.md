@@ -1,5 +1,23 @@
 # MUISLink • attended remote support
 
+## v0.4.0 development prerelease (code 7)
+
+These changes supersede conflicting historical descriptions below. This prerelease remains attended. See VERIFICATION.md for measured results and remaining limitations.
+
+### Optional clipboard exchange
+
+In live view-only and control sessions, compatible native clients advertise `clipboard:1` in encrypted kind 1 `communication` version 1. Both users must enable sync through **Chat** and confirm locally. The default is off. `clipboardState` carries a strictly increasing positive `epoch` and boolean `on`. Accept `clipboardText` only while both sides are enabled, with the sender’s current `epoch`, the recipient’s current epoch in `peer`, an increasing positive `id` and valid `text`. Check both epochs again before sending queued copies. Suppress repeated text to avoid echoes.
+
+Only new nonblank plain text is eligible, up to 16,384 UTF-16 code units per copy and eight updates per rolling 10 seconds in each direction. Excess copies are skipped. Files and images are excluded. Either party can revoke, and teardown clears consent. Earlier clipboard writes can remain. Manual `sharedText` and `chat` retain their own combined eight-message limit per direction per 10 seconds. **Share text** and **Copy text** work without sync on compatible peers. See the [user guide](README.md#clipboard-sync).
+
+### Window visibility and session health
+
+Windows offers explicit tray minimize, restore, stop and exit. Hiding the window can leave approved sharing and clipboard sync active. Android requires a focused, resumed foreground viewer for clipboard access. Requesting **Picture-in-picture** disables sync and suspends new remote input. Visible PiP offers **Stop**. Activity stop requests disconnect. No invisible Android service maintains the session.
+
+The client checks host capture progress and, on the relay viewer, time since the last paint. More than 15 seconds without progress can end the session despite authenticated heartbeats. Returning from WebRTC starts a fresh relay progress window. Reconnection requires a new invitation and approval. These checks do not establish the cause of the reported one-minute disconnect.
+
+JPEG relay targets intervals of 34 ms for Speed, 50 ms for Balanced and 80 ms for Detail. Pacing tolerates capture jitter without banking idle time for bursts. Queue pressure drops frames and increases the interval up to 400 ms. Successful queue admissions reduce it toward the preset. The viewer discards superseded decodes and frames from earlier routes. Actual frame rates and latency require measurement.
+
 ## v0.3.0 changes
 
 This section supersedes conflicting v0.2.0 scope statements below; those sections preserve historical design and evidence. The application remains attended, with one Windows host and one Windows or Android viewer. Android cannot host. The Windows user chooses one display before native approval; changing it requires a fresh session. View-only rejects remote input. Compatible peers may exchange chat and explicit text; file exchange is limited to live view-only sessions, one file up to 10 MiB at a time, with recipient acceptance and separate save. Android document selection expires after two minutes, and saving a received document disconnects first. See [transfers](TRANSFERS.md).

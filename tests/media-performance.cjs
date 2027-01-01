@@ -158,3 +158,109 @@ test('WebRTC prefers captureStream(0) + requestFrame with captureStream(30) fall
   viewerPc.ontrack({track:{kind:'video'},receiver:{}});
   v.close();assert.equal(timers,0);
 });
+function createTimerHarness({coarse,relayOnly=true}){
+  let now=0,nextId=1,timeoutCalls=0;
+  const intervals=new Set(),timeouts=new Map(),sent=[];
+  const canvas={width:1,height:1,getContext:()=>({drawImage(){}})};
+  const schedule=(fn,ms=0)=>{
+    timeoutCalls++;
+    const id=nextId++;
+    const d=Math.max(0,Number(ms)||0);
+    const at=coarse&&d>=32?Math.ceil((now+d)/15.625)*15.625:now+d;
+    timeouts.set(id,{at,fn});
+    return id;
+  };
+  const Route=vm.runInNewContext(source+';MediaRoute',{
+    document:{getElementById:()=>canvas},performance:{now:()=>now},Date:{now:()=>now},Blob,
+    setInterval(){const id=nextId++;intervals.add(id);return id;},clearInterval(id){intervals.delete(id);},
+    setTimeout:schedule,clearTimeout(id){timeouts.delete(id);},
+    async createImageBitmap(){return {width:100,height:50,close(){}};}
+  });
+  const owner={host:true,state:'live',queued:0,ws:{bufferedAmount:0},captureStarted:0,route(){},send(k,m){sent.push([k,m]);}};
+  const route=new Route(owner,[],relayOnly);
+  async function drainUntil(done){
+    for(let step=0;step<500&&!done();step++){
+      await new Promise(resolve=>setImmediate(resolve));
+      if(done())break;
+      assert.ok(timeouts.size>0,'stalled waiting for timer');
+      let bestId=null,best=null;
+      for(const [id,t] of timeouts){if(!best||t.at<best.at){best=t;bestId=id;}}
+      timeouts.delete(bestId);now=Math.max(now,best.at);best.fn();
+    }
+    assert.ok(done(),'timer harness did not settle');
+  }
+  return {
+    route,owner,sent,timeouts,schedule,drainUntil,
+    get now(){return now;},advance(ms){now+=ms;},
+    get intervals(){return intervals.size;},get timeoutCalls(){return timeoutCalls;}
+  };
+}
+test('relay host scheduling prevents coarse-timer cadence drift',async()=>{
+  for(const [label,profile] of [['steady',[4,4,4,4]],['jittered',[13,6,15,7,12,5,14,8]]]){
+    const h=createTimerHarness({coarse:true}),data=new Uint8Array(16000),starts=[];
+    for(let i=0;i<24;i++){
+      h.owner.captureStarted=h.now;starts.push(h.now);
+      h.advance(profile[i%profile.length]);
+      let settled=false;const p=h.route.frame(data).then(()=>{settled=true;});
+      await h.drainUntil(()=>settled);await p;
+      if(i+1<24){
+        const wait=Math.max(0,h.route.captureDelay()-(h.now-h.owner.captureStarted));
+        let ready=false;h.schedule(()=>{ready=true;},wait);
+        await h.drainUntil(()=>ready);
+      }
+    }
+    h.route.close();
+    assert.equal(h.intervals,0);assert.equal(h.timeouts.size,0);
+    assert.equal(h.sent.filter(([k])=>k===2).length,24,`${label} dropped relay frames`);
+    const steady=[];for(let i=3;i<starts.length;i++)steady.push(starts[i]-starts[i-1]);
+    const avg=steady.reduce((a,b)=>a+b,0)/steady.length,max=Math.max(...steady);
+    assert.ok(avg<=51,`${label} expected avg interval <=51ms, got ${avg.toFixed(2)}ms`);
+    assert.ok(max<=52,`${label} expected max interval <=52ms, got ${max.toFixed(2)}ms`);
+  }
+});
+test('relay host scheduling stays single-timer on fine timers and preserves backoff',async()=>{
+  const h=createTimerHarness({coarse:false}),data=new Uint8Array(16000),starts=[];
+  const profile=[13,6,15,7,12,5,14,8];
+  for(let i=0;i<24;i++){
+    h.owner.captureStarted=h.now;starts.push(h.now);
+    h.advance(profile[i%profile.length]);
+    await h.route.frame(data);
+    assert.equal(h.timeouts.size,0,'fine timer must not leave internal pace timers');
+    if(i+1<24){
+      const wait=Math.max(0,h.route.captureDelay()-(h.now-h.owner.captureStarted));
+      let ready=false;h.schedule(()=>{ready=true;},wait);
+      await h.drainUntil(()=>ready);
+    }
+  }
+  assert.equal(h.timeoutCalls,23,'fine timer should not split waits');
+  const intervals=[];for(let i=1;i<starts.length;i++)intervals.push(starts[i]-starts[i-1]);
+  assert.ok(Math.max(...intervals)<=50.5);
+  // Congestion backoff still increases captureDelay and does not split waits.
+  h.owner.ws.bufferedAmount=500000;
+  h.owner.captureStarted=h.now;h.advance(10);
+  await h.route.frame(data);
+  assert.equal(h.route.captureDelay(),75);
+  assert.equal(h.timeouts.size,0);
+  h.route.close();assert.equal(h.intervals,0);assert.equal(h.timeouts.size,0);
+});
+test('relay host pace timer cleans up on route upgrade and close',async()=>{
+  const data=new Uint8Array(16000);
+  for(const action of ['upgrade','close']){
+    const h=createTimerHarness({coarse:true,relayOnly:true});
+    // Frame 0 triggers a coarse-timer wait (>=32ms) so Frame 1 observes overshoot.
+    h.owner.captureStarted=h.now;h.advance(4);
+    await h.route.frame(data);
+    const wait0=Math.max(0,h.route.captureDelay()-(h.now-h.owner.captureStarted));
+    let ready=false;h.schedule(()=>{ready=true;},wait0);
+    await h.drainUntil(()=>ready);
+    // Frame 1 starts late (62.5ms), detects coarse timer, and enters mid-wait pacing.
+    h.owner.captureStarted=h.now;h.advance(4);
+    const pending=h.route.frame(data);
+    assert.equal(h.timeouts.size,1,`${action}: expected active pace timer`);
+    if(action==='upgrade')h.route.setRoute(true);
+    else h.route.close();
+    await pending;
+    assert.equal(h.timeouts.size,0,`${action}: pace timer leaked`);
+    h.route.close();assert.equal(h.intervals,0);assert.equal(h.timeouts.size,0);
+  }
+});
